@@ -133,5 +133,6 @@ func (g *GitlabInstance) MirrorIssues(sourceGitlab *GitlabInstance, sourceProjec
 		func(project *gitlab.Project, issue *gitlab.Issue) error {
 			return g.MirrorIssue(project, issue)
 		},
+		createSequentially,
 	)
 }

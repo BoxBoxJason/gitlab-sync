@@ -60,6 +60,13 @@ func (g *GitlabInstance) copyGroupAvatar(destinationGitlabInstance *GitlabInstan
 		return nil
 	}
 
+	// Nothing to copy: DownloadAvatar would answer 404.
+	if sourceGroup.AvatarURL == "" {
+		zap.L().Debug("Source group has no avatar, skipping", zap.String(RoleSource, sourceGroup.WebURL))
+
+		return nil
+	}
+
 	zap.L().Debug("Copying group avatar", zap.String(RoleSource, sourceGroup.WebURL), zap.String(RoleDestination, destinationGroup.WebURL))
 
 	// Download the source group avatar
@@ -97,7 +104,8 @@ func (g *GitlabInstance) syncGroupAttributes(sourceGroup, destinationGroup *gitl
 		missmatched = true
 	}
 
-	if helpers.Deref(copyOptions.Visibility, string(gitlab.PublicVisibility)) != string(destinationGroup.Visibility) {
+	// Without the option, the group keeps the visibility it was created with.
+	if copyOptions.Visibility != nil && *copyOptions.Visibility != string(destinationGroup.Visibility) {
 		visibilityValue := mirrorcfg.ConvertVisibility(copyOptions.Visibility)
 		gitlabEditOptions.Visibility = &visibilityValue
 		missmatched = true
@@ -119,17 +127,26 @@ func (g *GitlabInstance) syncGroupAttributes(sourceGroup, destinationGroup *gitl
 	return nil
 }
 
-// ClaimOwnershipToGroup adds the authenticated user as an owner to the specified group.
-// It uses the GitLab API to add the user as a group member with owner access level.
+// ClaimOwnershipToGroup ensures the authenticated user is a direct owner of the specified group.
+// It promotes an existing direct membership, and adds one when there is none.
+//
+//nolint:dupl // groups and projects have distinct, parallel membership APIs
 func (g *GitlabInstance) ClaimOwnershipToGroup(group *gitlab.Group) error {
 	zap.L().Debug("Claiming ownership of group", zap.String("group", group.FullPath), zap.Int64("userID", g.UserID))
 
-	_, _, err := g.Gitlab.GroupMembers.AddGroupMember(group.ID, &gitlab.AddGroupMemberOptions{
-		UserID:      &g.UserID,
-		AccessLevel: new(gitlab.AccessLevelValue(ownerAccessLevel)),
+	accessLevel := new(gitlab.AccessLevelValue(ownerAccessLevel))
+
+	err := ensureMembership(func() error {
+		_, _, err := g.Gitlab.GroupMembers.EditGroupMember(group.ID, g.UserID, &gitlab.EditGroupMemberOptions{AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped below
+	}, func() error {
+		_, _, err := g.Gitlab.GroupMembers.AddGroupMember(group.ID, &gitlab.AddGroupMemberOptions{UserID: &g.UserID, AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return fmt.Errorf("failed to add user as owner to group %s: %w", group.FullPath, err)
+		return fmt.Errorf("failed to add or promote user as owner of group %s: %w", group.FullPath, err)
 	}
 
 	zap.L().Info("Successfully claimed ownership of group", zap.String("group", group.FullPath))

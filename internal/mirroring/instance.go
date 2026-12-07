@@ -76,7 +76,7 @@ type GitlabInstanceOpts struct {
 	GitlabToken  string
 	Role         string
 	InstanceSize string
-	// UserAgent is sent with every API request. Empty keeps the client-go default.
+	// UserAgent is sent with every API and git request. Empty keeps the library defaults.
 	UserAgent  string
 	MaxRetries int
 }
@@ -107,7 +107,7 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 		Groups:       make(map[string]*gitlab.Group),
 		Role:         initArgs.Role,
 		InstanceSize: initArgs.InstanceSize,
-		GitAuth:      helpers.BuildHTTPAuth("", initArgs.GitlabToken),
+		GitAuth:      helpers.WithUserAgent(helpers.BuildHTTPAuth("", initArgs.GitlabToken), initArgs.UserAgent),
 
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}
@@ -223,7 +223,15 @@ func (g *GitlabInstance) IsVersionGreaterThanThreshold() (bool, error) {
 // IsLicensePremium checks if the GitLab instance has a premium license.
 // It retrieves the license information and checks the plan type.
 func (g *GitlabInstance) IsLicensePremium() (bool, error) {
-	license, _, err := g.Gitlab.License.GetLicense()
+	license, response, err := g.Gitlab.License.GetLicense()
+
+	// GitLab Community Edition has no license endpoint: it answers 404.
+	if response != nil && response.StatusCode == http.StatusNotFound {
+		zap.L().Warn("GitLab license endpoint not found (Community Edition); treating this instance as non-premium", zap.String(RoleKey, g.Role))
+
+		return false, nil
+	}
+
 	if err != nil {
 		return false, fmt.Errorf("failed to get GitLab license: %w", err)
 	}

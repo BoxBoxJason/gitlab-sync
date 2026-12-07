@@ -1,7 +1,6 @@
 package mirroring
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -174,6 +173,15 @@ func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error 
 		return nil
 	}
 
+	// Project listings do not tell whether a project is in the catalog, only getting
+	// it does. When that fails, the edit below is attempted anyway.
+	current, _, getErr := g.Gitlab.Projects.GetProject(project.ID, nil)
+	if getErr == nil && current.CICDCatalogEnabled {
+		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
+
+		return nil
+	}
+
 	zap.L().Debug("Adding project to CI/CD catalog", zap.String("project", project.HTTPURLToRepo))
 
 	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: new(true)})
@@ -192,22 +200,24 @@ func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error 
 // would otherwise never be promoted to Owner. It tries EditProjectMember first to upgrade an
 // existing direct membership, falling back to AddProjectMember when the user isn't a direct
 // member yet.
+//
+//nolint:dupl // groups and projects have distinct, parallel membership APIs
 func (g *GitlabInstance) ClaimOwnershipToProject(project *gitlab.Project) error {
 	zap.L().Debug("Claiming ownership of project", zap.String("project", project.PathWithNamespace), zap.Int64("userID", g.UserID))
 
-	ownerAccessLevel := new(gitlab.AccessLevelValue(projectOwnerAccessLevel))
+	accessLevel := new(gitlab.AccessLevelValue(projectOwnerAccessLevel))
 
-	_, _, editErr := g.Gitlab.ProjectMembers.EditProjectMember(project.ID, g.UserID, &gitlab.EditProjectMemberOptions{
-		AccessLevel: ownerAccessLevel,
+	err := ensureMembership(func() error {
+		_, _, err := g.Gitlab.ProjectMembers.EditProjectMember(project.ID, g.UserID, &gitlab.EditProjectMemberOptions{AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped below
+	}, func() error {
+		_, _, err := g.Gitlab.ProjectMembers.AddProjectMember(project.ID, &gitlab.AddProjectMemberOptions{UserID: &g.UserID, AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped below
 	})
-	if editErr != nil {
-		_, _, addErr := g.Gitlab.ProjectMembers.AddProjectMember(project.ID, &gitlab.AddProjectMemberOptions{
-			UserID:      &g.UserID,
-			AccessLevel: ownerAccessLevel,
-		})
-		if addErr != nil {
-			return fmt.Errorf("failed to add or promote user as owner of project %s: %w", project.PathWithNamespace, errors.Join(editErr, addErr))
-		}
+	if err != nil {
+		return fmt.Errorf("failed to add or promote user as owner of project %s: %w", project.PathWithNamespace, err)
 	}
 
 	zap.L().Info("Successfully claimed ownership of project", zap.String("project", project.PathWithNamespace))

@@ -40,7 +40,7 @@ Flags:
       --source-big[=true|false]                     Source GitLab is a big instance
       --source-token string                         Source GitLab Token
       --source-url string                           Source GitLab URL
-      --user-agent string                           User-Agent sent with every GitLab API request (default "gitlab-sync/<version>")
+      --user-agent string                           User-Agent sent with every GitLab API and git request (default "gitlab-sync/<version>")
   -v, --verbose[=true|false]                        Enable verbose output
       --version[=true|false]                        version for gitlab-sync
 

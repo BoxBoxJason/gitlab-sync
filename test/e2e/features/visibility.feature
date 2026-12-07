@@ -75,16 +75,11 @@ Feature: visibility
     And the output matches "invalid project visibility: secret"
     And the destination received no write request
 
-  # BUG: when a group is created, its attributes are synchronized by
-  # updateGroupFromSource, which is called with the roles swapped (see the groups
-  # feature). The visibility of the mapping is then applied to the group of the
-  # SOURCE instance, which is modified although it must only be read.
-  @bug @observed
+  @observed
   Scenario: mirroring a group never changes the source
     Given the source has the project "team/app" with:
       | visibility | private |
     And the source project "team/app" has a commit on "main"
-    # Keeps the run clear of the errors about a missing avatar
     And the source group "team" has an avatar
     And the mirror mapping:
       """

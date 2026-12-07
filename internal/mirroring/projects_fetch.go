@@ -167,7 +167,13 @@ func (g *GitlabInstance) FetchAndProcessProjectsBigInstance(projectFilters map[s
 		go func(projectPath string) {
 			defer waitGroup.Done()
 
-			projectDetails, _, err := g.Gitlab.Projects.GetProject(projectPath, &gitlab.GetProjectOptions{})
+			projectDetails, response, err := g.Gitlab.Projects.GetProject(projectPath, &gitlab.GetProjectOptions{})
+			if g.notCreatedYet(response) {
+				zap.L().Debug("Project does not exist yet", zap.String(RoleDestination, projectPath))
+
+				return
+			}
+
 			if err != nil {
 				helpers.Report(fmt.Errorf("failed to retrieve project %s: %w", projectPath, err))
 
@@ -204,6 +210,8 @@ func (g *GitlabInstance) FetchAndProcessGroupProjects(group *gitlab.Group, fetch
 			projects, resp, err := g.Gitlab.Groups.ListGroupProjects(group.ID, opt)
 			if err != nil {
 				helpers.Report(fmt.Errorf("failed to retrieve projects for group %s: %w", group.Name, err))
+
+				return
 			}
 
 			for _, project := range projects {

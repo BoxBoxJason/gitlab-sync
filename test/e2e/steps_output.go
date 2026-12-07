@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -127,9 +128,12 @@ func (s *steps) fileMatches(path, pattern string) error {
 
 func (s *steps) pathMissing(path string) error {
 	_, err := os.Stat(s.w.expand(path))
-	if err == nil {
+	switch {
+	case err == nil:
 		return fmt.Errorf("%s exists", path)
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("look %s up: %w", path, err)
 	}
-
-	return nil
 }

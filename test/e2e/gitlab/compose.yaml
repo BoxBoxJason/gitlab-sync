@@ -11,7 +11,8 @@ services:
     hostname: localhost
     shm_size: 512m
     ports:
-      - "8181:8181"
+      # Loopback only: the root password below is public
+      - "127.0.0.1:8181:8181"
     environment:
       GITLAB_ROOT_PASSWORD: Zq7-vK2m-Xw9p-Lr4t-Bn8j
       GITLAB_OMNIBUS_CONFIG: |

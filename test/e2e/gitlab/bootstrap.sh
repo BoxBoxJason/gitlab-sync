@@ -3,9 +3,11 @@
 set -euo pipefail
 
 compose_file="$(dirname "$0")/compose.yaml"
+# COMPOSE overrides the compose command, as in the Makefile
+read -ra compose <<<"${COMPOSE:-docker compose}"
 token="$(openssl rand -hex 16)"
 
-docker compose -f "$compose_file" exec -T gitlab gitlab-rails runner "
+"${compose[@]}" -f "$compose_file" exec -T gitlab gitlab-rails runner "
   user = User.find_by_username('root')
   pat = user.personal_access_tokens.create!(
     name: 'e2e', scopes: %w[api read_repository write_repository], expires_at: 7.days.from_now)

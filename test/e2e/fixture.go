@@ -19,7 +19,7 @@ const (
 
 // sourceChange matches the steps giving something to the source of a scenario,
 // which the shared one must not receive.
-var sourceChange = regexp.MustCompile(`^the source (has|group|project) `)
+var sourceChange = regexp.MustCompile(`^(the source (has|group|project)|gitlab-sync runs on the source as a guest of the private project) `)
 
 // sourceCheck matches the steps of that form that only read the source.
 var sourceCheck = regexp.MustCompile(`same refs|is still`)

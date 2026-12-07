@@ -42,11 +42,6 @@ Feature: Big instances are never listed globally
     And the destination received no GET request on "/api/v4/projects"
     And the destination received a GET request on "/api/v4/projects/{destination}/mirror/app"
 
-  # BUG: a destination project that does not exist yet is expected, it is about to
-  # be created. With --destination-big the GET answering 404 is reported as a
-  # non-blocking error, so the run ends with exit code 2 although the project is
-  # created and mirrored.
-  @bug
   Scenario: a big destination without the project yet is not an error
     Given the destination has the group "mirror"
     And the source has the read-only project "team/app" with a commit on "main"

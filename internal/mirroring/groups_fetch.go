@@ -42,6 +42,11 @@ func (g *GitlabInstance) StoreGroup(group *gitlab.Group, parentGroupPath string,
 
 	if g.Role == RoleSource {
 		zap.L().Debug("Storing group in mirror mapping", zap.String("group", group.FullPath), zap.String("parentGroup", parentGroupPath))
+		// A group listed in the mirror mapping keeps the options it was given there.
+		if _, ok := mirrorMapping.GetGroup(group.FullPath); ok {
+			return
+		}
+
 		// Retrieve the corresponding group creation options from the mirror mapping
 		groupCreationOptions, ok := mirrorMapping.GetGroup(parentGroupPath)
 		if !ok {
@@ -67,6 +72,7 @@ func (g *GitlabInstance) StoreGroup(group *gitlab.Group, parentGroupPath string,
 			Visibility:          groupCreationOptions.Visibility,
 			MirrorReleases:      groupCreationOptions.MirrorReleases,
 			MirrorReleaseAssets: groupCreationOptions.MirrorReleaseAssets,
+			ClaimOwnership:      groupCreationOptions.ClaimOwnership,
 		})
 	}
 }
@@ -172,7 +178,15 @@ func (g *GitlabInstance) FetchAndProcessGroupRecursive(gid any, fetchOriginPath 
 
 	switch groupIdentifier := gid.(type) {
 	case int, string:
-		group, _, err = g.Gitlab.Groups.GetGroup(gid, &gitlab.GetGroupOptions{})
+		var response *gitlab.Response
+
+		group, response, err = g.Gitlab.Groups.GetGroup(gid, &gitlab.GetGroupOptions{})
+		if g.notCreatedYet(response) {
+			zap.L().Debug("Group does not exist yet", zap.Any(RoleDestination, gid))
+
+			return
+		}
+
 		if err != nil {
 			helpers.Report(fmt.Errorf("failed to retrieve group %s: %w", gid, err))
 		}

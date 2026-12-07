@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -78,7 +79,21 @@ func (w *world) describe() string {
 		return ""
 	}
 
-	return fmt.Sprintf("\ncommand: gitlab-sync %s\nexit code: %d\nstdout:\n%s\nstderr:\n%s", strings.Join(last.args, " "), last.exit, last.stdout, last.stderr)
+	return fmt.Sprintf("\ncommand: gitlab-sync %s\nexit code: %d\nstdout:\n%s\nstderr:\n%s", strings.Join(redactTokens(last.args), " "), last.exit, last.stdout, last.stderr)
+}
+
+// redactTokens hides the token values of a command line: the instance may not be
+// a disposable one, and the failures end up in the CI logs.
+func redactTokens(args []string) []string {
+	redacted := slices.Clone(args)
+
+	for index := 1; index < len(redacted); index++ {
+		if args[index-1] == flagSourceToken || args[index-1] == flagDestinationToken {
+			redacted[index] = "REDACTED"
+		}
+	}
+
+	return redacted
 }
 
 // eventually retries a check until it passes or the instance had the time to settle.

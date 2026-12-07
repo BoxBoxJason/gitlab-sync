@@ -18,10 +18,7 @@ Feature: --user-agent
     And every API request to the source carried the User-Agent "^e2e-agent/1\.2$"
     And every API request to the destination carried the User-Agent "^e2e-agent/1\.2$"
 
-  # BUG: --user-agent is only applied to the GitLab API client. The git requests
-  # (clone from the source, push to the destination) keep go-git's own
-  # "go-git/5.x" User-Agent.
-  @bug @observed
+  @observed
   Scenario: the git requests carry the given User-Agent too
     When I run gitlab-sync with "--user-agent e2e-agent/1.2"
     Then the exit code is 0

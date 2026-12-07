@@ -29,7 +29,7 @@ const (
 // - retry: the number of retries for the GitLab API requests
 // - cache_dir: where to keep the bare git clones between runs (empty disables caching)
 // - cache_max_age: how long an unused cached repository is kept
-// - user_agent: the User-Agent sent with every GitLab API request
+// - user_agent: the User-Agent sent with every GitLab API and git request
 // - exit_success_on_non_blocking: whether a run that only hit non-blocking errors exits 0.
 type ParserArgs struct {
 	MirrorMapping            *MirrorMapping

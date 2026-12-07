@@ -31,10 +31,7 @@ Feature: ci_cd_catalog
       |                           |
       | , "ci_cd_catalog": false  |
 
-  # BUG: the project listing of GitLab does not tell whether a project is in the
-  # catalog (only getting a project does), and gitlab-sync reads the destination
-  # projects from listings, so every run adds them to the catalog again.
-  @bug @observed
+  @observed
   Scenario: a project that is already in the catalog is not added again
     Given the mirror mapping:
       """

@@ -75,12 +75,20 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 		destinationGroup = createdGroup
 
 		// Copy the group avatar from the source to the destination instance
-		sourceGitlab.updateGroupFromSource(g, destinationGroup, sourceGroup, groupCreationOptions)
+		g.updateGroupFromSource(sourceGitlab, sourceGroup, destinationGroup, groupCreationOptions)
 
 		return destinationGroup
 	}
 
 	zap.L().Debug("Group already exists, skipping creation", zap.String("group", destinationGroupPath))
+
+	// Like for projects, ownership is reasserted on every run.
+	if helpers.Deref(groupCreationOptions.ClaimOwnership, false) {
+		ownershipErr := g.ClaimOwnershipToGroup(destinationGroup)
+		if ownershipErr != nil {
+			zap.L().Warn("Failed to claim ownership of group", zap.String("group", destinationGroup.FullPath), zap.Error(ownershipErr))
+		}
+	}
 
 	return destinationGroup
 }
@@ -90,11 +98,18 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 // The function also handles the setting of the parent ID for the group.
 // It returns the created group or an error if the creation fails.
 func (g *GitlabInstance) CreateGroupFromSource(sourceGroup *gitlab.Group, copyOptions *mirrorcfg.MirroringOptions) (*gitlab.Group, error) {
+	// The mapped visibility applies from the creation on: GitLab refuses a subgroup
+	// more visible than its parent.
+	visibility := sourceGroup.Visibility
+	if copyOptions.Visibility != nil {
+		visibility = mirrorcfg.ConvertVisibility(copyOptions.Visibility)
+	}
+
 	groupCreationArgs := &gitlab.CreateGroupOptions{
 		Name:          &sourceGroup.Name,
 		Path:          &sourceGroup.Path,
 		Description:   &sourceGroup.Description,
-		Visibility:    &sourceGroup.Visibility,
+		Visibility:    &visibility,
 		DefaultBranch: &sourceGroup.DefaultBranch,
 	}
 
@@ -102,7 +117,7 @@ func (g *GitlabInstance) CreateGroupFromSource(sourceGroup *gitlab.Group, copyOp
 	// This is used to set the parent ID for the group
 	zap.L().Debug("Retrieving group namespace ID", zap.String(RoleKey, RoleDestination), zap.String(RoleDestination, copyOptions.DestinationPath))
 
-	parentGroupID, err := g.EnsureParentNamespaceID(copyOptions.DestinationPath, sourceGroup.Visibility)
+	parentGroupID, err := g.EnsureParentNamespaceID(copyOptions.DestinationPath, visibility)
 	if err != nil {
 		return nil, err
 	}

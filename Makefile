@@ -64,8 +64,10 @@ e2e: deps
 		trap '$(E2E_COMPOSE) down -v >/dev/null 2>&1' EXIT; \
 		$(E2E_COMPOSE) up -d --wait --wait-timeout 900 || { $(E2E_COMPOSE) logs --tail=100 gitlab; exit 1; }; \
 		export GITLAB_E2E_URL=http://localhost:8181; \
-		export GITLAB_E2E_TOKEN=$$(test/e2e/gitlab/bootstrap.sh); \
+		token=$$(COMPOSE='$(COMPOSE)' test/e2e/gitlab/bootstrap.sh); \
+		export GITLAB_E2E_TOKEN="$$token"; \
 	fi; \
+	: "$${GITLAB_E2E_TOKEN:?must be set, the scenarios would be skipped}"; \
 	E2E_COVERDIR=$(CURDIR)/codequality/e2e-cover gotestsum --junitfile codequality/e2e-tests.xml --format testname -- -tags e2e -count=1 -timeout 30m ./test/e2e/...
 	$(GO) tool covdata textfmt -i=codequality/e2e-cover -o codequality/e2e-coverage.out
 	@echo "End-to-end report: codequality/e2e-tests.xml, coverage: codequality/e2e-coverage.out"

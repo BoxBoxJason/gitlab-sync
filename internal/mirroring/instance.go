@@ -76,7 +76,7 @@ type GitlabInstanceOpts struct {
 	GitlabToken  string
 	Role         string
 	InstanceSize string
-	// UserAgent is sent with every API request. Empty keeps the client-go default.
+	// UserAgent is sent with every API and git request. Empty keeps the library defaults.
 	UserAgent  string
 	MaxRetries int
 }
@@ -107,7 +107,7 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 		Groups:       make(map[string]*gitlab.Group),
 		Role:         initArgs.Role,
 		InstanceSize: initArgs.InstanceSize,
-		GitAuth:      helpers.BuildHTTPAuth("", initArgs.GitlabToken),
+		GitAuth:      helpers.WithUserAgent(helpers.BuildHTTPAuth("", initArgs.GitlabToken), initArgs.UserAgent),
 
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}

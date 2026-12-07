@@ -99,7 +99,7 @@ func buildRootCmd(args *mirrorcfg.ParserArgs, mirrorMappingPath, logFile *string
 	rootCmd.Flags().StringVar(logFile, "log-file", strings.TrimSpace(os.Getenv("GITLAB_SYNC_LOG_FILE")), "Path to the log file")
 	rootCmd.Flags().StringVar(&args.CacheDir, "cache-dir", strings.TrimSpace(os.Getenv("GITLAB_SYNC_CACHE_DIR")), "Directory keeping the cloned repositories between runs, to avoid cloning them again (freemium mirroring only, empty disables caching)")
 	rootCmd.Flags().DurationVar(&args.CacheMaxAge, "cache-max-age", cacheMaxAge, "Delete the cached repositories that have not been synchronized for that long (0 keeps them forever)")
-	rootCmd.Flags().StringVar(&args.UserAgent, "user-agent", helpers.EnvString("GITLAB_SYNC_USER_AGENT", defaultUserAgent()), "User-Agent sent with every GitLab API request")
+	rootCmd.Flags().StringVar(&args.UserAgent, "user-agent", helpers.EnvString("GITLAB_SYNC_USER_AGENT", defaultUserAgent()), "User-Agent sent with every GitLab API and git request")
 	rootCmd.Flags().BoolVar(&args.ExitSuccessOnNonBlocking, "exit-success-on-non-blocking", exitSuccess, "Exit with code 0 when only non-blocking errors occurred (blocking errors still exit 1)")
 	// These only fail when a flag name is misspelled, which is a programming error.
 	flagErr := errors.Join(

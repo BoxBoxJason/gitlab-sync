@@ -87,11 +87,7 @@ Feature: Mirroring projects
     And the destination project "mirror/app" contains the ref "refs/heads/new-branch"
     And the destination project "mirror/app" has the description "Now documented"
 
-  # BUG: syncing the attributes of a project compares the visibility *pointers*
-  # (copyOptions.Visibility != new(string(destinationProject.Visibility))), which
-  # are never equal, so every run edits every destination project even when it
-  # is already in sync.
-  @bug @observed
+  @observed
   Scenario: a run on an up-to-date destination does not edit the project
     Given the source has the read-only project "team/app" with a commit on "main"
     And the mirror mapping:

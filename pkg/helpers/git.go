@@ -3,6 +3,7 @@ package helpers
 import (
 	"errors"
 	"fmt"
+	nethttp "net/http"
 	"os"
 	"strings"
 
@@ -190,4 +191,50 @@ func BuildHTTPAuth(username, token string) transport.AuthMethod {
 		Username: username,
 		Password: token,
 	}
+}
+
+// userAgentAuth sets the User-Agent of the git requests on top of an
+// authentication: go-git has no other per-remote hook on the request headers.
+type userAgentAuth struct {
+	// auth is nil for anonymous access.
+	auth      http.AuthMethod
+	userAgent string
+}
+
+// WithUserAgent makes the git requests authenticated with auth, which may be nil,
+// carry userAgent. An empty userAgent, or a non HTTP auth, leaves auth unchanged.
+func WithUserAgent(auth transport.AuthMethod, userAgent string) transport.AuthMethod {
+	httpAuth, isHTTP := auth.(http.AuthMethod)
+	if userAgent == "" || (auth != nil && !isHTTP) {
+		return auth
+	}
+
+	return &userAgentAuth{auth: httpAuth, userAgent: userAgent}
+}
+
+// SetAuth implements http.AuthMethod.
+func (a *userAgentAuth) SetAuth(request *nethttp.Request) {
+	if a.auth != nil {
+		a.auth.SetAuth(request)
+	}
+
+	request.Header.Set("User-Agent", a.userAgent)
+}
+
+// Name implements transport.AuthMethod.
+func (a *userAgentAuth) Name() string {
+	if a.auth == nil {
+		return "http-user-agent"
+	}
+
+	return a.auth.Name()
+}
+
+// String implements transport.AuthMethod, without revealing the credentials.
+func (a *userAgentAuth) String() string {
+	if a.auth == nil {
+		return a.Name()
+	}
+
+	return a.auth.String()
 }

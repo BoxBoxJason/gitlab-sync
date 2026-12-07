@@ -6,8 +6,6 @@ Feature: Mirroring groups
     Given the source has the project "team/a" with a commit on "main"
     And the source has the project "team/sub/b" with a commit on "main"
     And the source has the project "elsewhere/c" with a commit on "main"
-    # Avatars are what keeps the group scenarios clear of the bug described at the
-    # end of this file.
     And the source group "team" has an avatar
     And the source group "team/sub" has an avatar
 
@@ -75,12 +73,6 @@ Feature: Mirroring groups
     And the destination received no POST request on "/api/v4/groups"
     And the destination contains the project "team/a"
 
-  # BUG: when a group is created, its attributes and avatar are synchronized by
-  # updateGroupFromSource, which is called with the roles swapped: it is a method
-  # of the destination instance but is called on the source one, with the
-  # destination group where the source group is expected. The avatar of the
-  # source group is therefore never copied.
-  @bug
   Scenario: the avatar of a group is copied
     Given the mirror mapping:
       """
@@ -90,11 +82,6 @@ Feature: Mirroring groups
     Then the exit code is 0
     And the destination group "team" has the avatar of the source group "team"
 
-  # BUG: same swap as above. A source group without an avatar makes the run
-  # download the avatar of the (new, avatar-less) destination group from the
-  # source instance, which answers 404: the run ends with exit code 2 although
-  # nothing is wrong.
-  @bug
   Scenario: a group without an avatar is mirrored without any error
     Given the mirror mapping:
       """

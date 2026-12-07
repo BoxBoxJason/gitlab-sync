@@ -60,12 +60,6 @@ Feature: claim_ownership
     And the authenticated user is an owner of the destination project "mirror/app"
     And the destination received no POST request on "/api/v4/projects/*/members"
 
-  # BUG: the groups read from the source are stored in the mapping under their
-  # own path, which replaces the entry of the mapping with options that do not
-  # carry claim_ownership (StoreGroup). The option is lost before the groups are
-  # created, so the user never becomes an owner of a mapped group. (GitLab makes
-  # the creator of a group its owner, so only an existing group can show it.)
-  @bug
   Scenario: a group is claimed
     Given the destination has the group "team"
     And the source group "team" has an avatar
@@ -77,10 +71,6 @@ Feature: claim_ownership
     Then the exit code is 0
     And the authenticated user is an owner of the destination group "team"
 
-  # BUG: same replacement as above, which races with the projects reading the
-  # options of their group: the user is an owner of the projects of the group only
-  # when they are read before the group is stored (most runs: they are not).
-  @bug
   Scenario: a project of a group is claimed when the group asks for it
     Given the source group "team" has an avatar
     And the mirror mapping:

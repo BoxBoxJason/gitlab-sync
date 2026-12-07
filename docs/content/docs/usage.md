@@ -35,7 +35,7 @@ The full `--help` output of the CLI is available in the [CLI reference]({{< relr
 | `--log-file` | `GITLAB_SYNC_LOG_FILE` | No | Path to a log file for output logs (default: `none`, only outputs logs to stderr) |
 | `--cache-dir` | `GITLAB_SYNC_CACHE_DIR` | No | Directory keeping the cloned repositories between runs, to avoid cloning them again (freemium mirroring only, default: `none`, caching disabled). See [caching]({{< relref "freemium#caching-the-cloned-repositories" >}}) |
 | `--cache-max-age` | `GITLAB_SYNC_CACHE_MAX_AGE` | No | Delete the cached repositories that have not been synchronized for that long (Go duration, `0` keeps them forever, default: `168h`, 7 days) |
-| `--user-agent` | `GITLAB_SYNC_USER_AGENT` | No | User-Agent sent with every GitLab API request; git clone, fetch and push requests keep the go-git default (default: `gitlab-sync/<version>`) |
+| `--user-agent` | `GITLAB_SYNC_USER_AGENT` | No | User-Agent sent with every GitLab API and git (clone, fetch, push) request (default: `gitlab-sync/<version>`) |
 | `--exit-success-on-non-blocking` | `GITLAB_SYNC_EXIT_SUCCESS_ON_NON_BLOCKING` | No | Exit with code `0` when only non-blocking errors occurred (default: false, the environment variable accepts `true`/`false`/`1`/`0`). Blocking errors still exit `1` |
 
 ## Exit codes

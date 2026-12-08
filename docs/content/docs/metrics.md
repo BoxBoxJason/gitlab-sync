@@ -20,7 +20,7 @@ Metrics are enabled as soon as one of these is set:
 | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | Full URL of the metrics endpoint. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
 | `OTEL_METRICS_EXPORTER=otlp` | Enables the OTLP exporter with its default endpoint (`http://localhost:4318`). |
 
-They stay disabled, whatever the endpoint, when `OTEL_SDK_DISABLED=true` or when `OTEL_METRICS_EXPORTER` is set to anything other than `otlp` (for example `none`).
+They stay disabled, whatever the endpoint, when `OTEL_SDK_DISABLED=true` or when `OTEL_METRICS_EXPORTER` is set to a list that does not include `otlp` (for example `none`).
 
 The other standard variables are honoured too:
 
@@ -92,7 +92,7 @@ What each entity and operation pair means:
 | `asset` | Release asset link created (and its file copied when needed). | Existing release asset checked, and its file copied again when it changed. | | Release asset the source release no longer has, deleted. |
 | `issue` | Issue created. | | Issue with the same title already exists. | |
 
-A project counts as a `failure` when its git mirroring, attributes, avatar or CI/CD catalog step failed. Its releases and issues are counted on their own.
+A project counts as a `failure` when its git mirroring, attributes, avatar or CI/CD catalog step failed. Its releases and issues are counted on their own. In the same way, a created group counts as a `failure` when the sync of its attributes or avatar after the creation failed.
 
 ### GitLab API
 
@@ -134,7 +134,7 @@ Attributes are kept low-cardinality on purpose: no group or project path is ever
 | `gitlab_sync.role` | `source`, `destination` | The GitLab instance the request was sent to. It tells them apart even when both are the same server. |
 | `http.request.method` | `GET`, `POST`, `PUT`, `DELETE`, ..., `_OTHER` | The HTTP request method. |
 | `http.response.status_code` | `200`, `201`, `204`, `304`, `401`, `403`, `404`, `409`, `429`, `500`, `502`, `503`, ... | The HTTP response status code. Absent when no response was received. |
-| `error.type` | `404`, `429`, `503`, ..., or an error type such as `*url.Error` | Set on failed requests only: the status code for a `4xx` or `5xx` response, or the Go error type when no response was received (DNS, connection or TLS error, timeout). |
+| `error.type` | `404`, `429`, `503`, ..., or an error type such as `*net.OpError` | Set on failed requests only: the status code for a `4xx` or `5xx` response, or the Go error type when no response was received (DNS, connection or TLS error, timeout). |
 | `server.address`, `server.port`, `url.scheme` | `gitlab.com`, `443`, `https` | The GitLab server the request was sent to. |
 
 ### Resource attributes

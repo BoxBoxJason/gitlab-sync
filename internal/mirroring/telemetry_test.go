@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
@@ -209,5 +210,45 @@ func TestTaskFailures(t *testing.T) { //nolint:paralleltest // reads the process
 	// The error still goes through helpers.Report, with its own severity.
 	if code := helpers.ExitCode(); code != helpers.ExitNonBlocking {
 		t.Errorf("ExitCode() = %d, want %d", code, helpers.ExitNonBlocking)
+	}
+}
+
+// A created group whose attributes or avatar sync fails counts as a failure,
+// like a project: updateGroupFromSource has to report it.
+func TestUpdateGroupFromSourceReportsFailure(t *testing.T) { //nolint:paralleltest // reads the process-wide error tally
+	helpers.ResetReported()
+	t.Cleanup(helpers.ResetReported)
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_ = request
+
+		writer.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(server.Close)
+
+	instance, err := NewGitlabInstance(&GitlabInstanceOpts{
+		GitlabURL:  server.URL,
+		Role:       RoleDestination,
+		MaxRetries: 1,
+	})
+	if err != nil {
+		t.Fatalf("NewGitlabInstance() error = %v", err)
+	}
+
+	options := &mirrorcfg.MirroringOptions{}
+	destination := &gitlab.Group{ID: 1, Name: "group", FullPath: "group"}
+
+	// In sync, nothing to update: no API call is made.
+	if !instance.updateGroupFromSource(instance, &gitlab.Group{Name: "group", FullPath: "group"}, destination, options) {
+		t.Error("updateGroupFromSource() = false for a group already in sync, want true")
+	}
+
+	// The name differs, so the update is sent and refused.
+	if instance.updateGroupFromSource(instance, &gitlab.Group{Name: "renamed", FullPath: "group"}, destination, options) {
+		t.Error("updateGroupFromSource() = true after a failed attributes sync, want false")
+	}
+
+	if code := helpers.ExitCode(); code == helpers.ExitOK {
+		t.Error("ExitCode() = ExitOK, want the attributes sync error reported")
 	}
 }

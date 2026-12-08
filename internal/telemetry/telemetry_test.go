@@ -78,6 +78,7 @@ func TestEnabled(t *testing.T) {
 		{name: "blank endpoint", env: map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "  "}, want: false},
 		{name: "exporter otlp without endpoint", env: map[string]string{"OTEL_METRICS_EXPORTER": "otlp"}, want: true},
 		{name: "exporter none wins over endpoint", env: map[string]string{"OTEL_METRICS_EXPORTER": "none", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318"}, want: false},
+		{name: "exporter list with otlp", env: map[string]string{"OTEL_METRICS_EXPORTER": "prometheus, otlp"}, want: true},
 		{name: "unsupported exporter", env: map[string]string{"OTEL_METRICS_EXPORTER": "prometheus", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318"}, want: false},
 		{name: "sdk disabled wins", env: map[string]string{"OTEL_SDK_DISABLED": "TRUE", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318"}, want: false},
 	}

@@ -68,16 +68,21 @@ func Enabled() bool {
 		return false
 	}
 
-	switch exporter := strings.ToLower(strings.TrimSpace(os.Getenv("OTEL_METRICS_EXPORTER"))); exporter {
-	case "otlp":
-		return true
-	case "":
+	exporters := strings.ToLower(strings.TrimSpace(os.Getenv("OTEL_METRICS_EXPORTER")))
+	if exporters == "" {
 		return strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT")) != "" ||
 			strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != ""
-	default:
-		// "none", or an exporter we do not ship (console, prometheus, ...).
-		return false
 	}
+
+	// OTEL_METRICS_EXPORTER is a comma-separated list: only "otlp" is shipped,
+	// the others ("none", console, prometheus, ...) are ignored.
+	for exporter := range strings.SplitSeq(exporters, ",") {
+		if strings.TrimSpace(exporter) == "otlp" {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Setup installs the global MeterProvider when metrics are enabled and
@@ -86,7 +91,7 @@ func Enabled() bool {
 // ShutdownFunc, which Shutdown accepts.
 func Setup(ctx context.Context, opts Options) (ShutdownFunc, error) {
 	if !Enabled() {
-		zap.L().Debug("OpenTelemetry metrics disabled (no OTLP endpoint configured)")
+		zap.L().Debug("OpenTelemetry metrics disabled by the OTEL_* environment (no OTLP endpoint or exporter, or OTEL_SDK_DISABLED)")
 
 		return noopShutdown, nil
 	}

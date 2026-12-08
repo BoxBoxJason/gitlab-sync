@@ -55,20 +55,22 @@ func (g *GitlabInstance) CreateProject(sourceProjectPath string, projectCreation
 
 	var err error
 
+	// Check if the project already exists in the destination GitLab instance
+	// If it does not exist, create it
+	operation := telemetry.OperationSync
+	if destinationProject == nil {
+		operation = telemetry.OperationCreate
+	}
+
 	sourceProject := sourceGitlab.GetProject(sourceProjectPath)
 	if sourceProject == nil {
+		telemetry.RecordEntity(telemetry.EntityProject, operation, telemetry.OutcomeFailure)
 		helpers.ReportBlocking(fmt.Errorf("project %s not found in source GitLab instance (internal error, please review script)", sourceProjectPath))
 
 		return nil
 	}
 
-	// Check if the project already exists in the destination GitLab instance
-	// If it does not exist, create it
-	operation := telemetry.OperationSync
-
 	if destinationProject == nil {
-		operation = telemetry.OperationCreate
-
 		destinationProject, err = g.CreateProjectFromSource(sourceProject, projectCreationOptions)
 		if err != nil || destinationProject == nil {
 			telemetry.RecordEntity(telemetry.EntityProject, operation, telemetry.OutcomeFailure)

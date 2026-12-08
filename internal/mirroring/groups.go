@@ -45,8 +45,17 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 	sourceGroupPath := reversedMirrorMap[destinationGroupPath]
 	zap.L().Debug("Mirroring group", zap.String(RoleSource, sourceGroupPath), zap.String(RoleDestination, destinationGroupPath))
 
+	// Check if the group already exists in the destination GitLab instance
+	destinationGroup := g.GetGroup(destinationGroupPath)
+
+	operation := telemetry.OperationSkip
+	if destinationGroup == nil {
+		operation = telemetry.OperationCreate
+	}
+
 	sourceGroup := sourceGitlab.GetGroup(sourceGroupPath)
 	if sourceGroup == nil {
+		telemetry.RecordEntity(telemetry.EntityGroup, operation, telemetry.OutcomeFailure)
 		helpers.ReportBlocking(fmt.Errorf("group %s not found in destination GitLab instance (internal error, please review script)", sourceGroupPath))
 
 		return nil
@@ -55,21 +64,18 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 	// Retrieve the corresponding group creation options from the mirror mapping
 	groupCreationOptions, ok := mirrorMapping.GetGroup(sourceGroupPath)
 	if !ok {
+		telemetry.RecordEntity(telemetry.EntityGroup, operation, telemetry.OutcomeFailure)
 		helpers.ReportBlocking(fmt.Errorf("source group %s not found in mirror mapping (internal error, please review script)", sourceGroupPath))
 
 		return nil
 	}
 
-	// Check if the group already exists in the destination GitLab instance
-	destinationGroup := g.GetGroup(destinationGroupPath)
-
 	if destinationGroup == nil {
 		zap.L().Debug("Group not found, creating new group in GitLab Instance", zap.String("group", destinationGroupPath), zap.String(RoleKey, RoleDestination))
 
 		createdGroup, err := g.CreateGroupFromSource(sourceGroup, groupCreationOptions)
-		telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationCreate, telemetry.OutcomeOf(err))
-
 		if err != nil {
+			telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationCreate, telemetry.OutcomeFailure)
 			helpers.ReportBlocking(fmt.Errorf("failed to create group %s in destination GitLab instance: %w", destinationGroupPath, err))
 
 			return nil
@@ -77,8 +83,14 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 
 		destinationGroup = createdGroup
 
-		// Copy the group avatar from the source to the destination instance
-		g.updateGroupFromSource(sourceGitlab, sourceGroup, destinationGroup, groupCreationOptions)
+		// Sync the group attributes and avatar; like for projects, a failure there
+		// makes the whole group creation count as a failure.
+		outcome := telemetry.OutcomeSuccess
+		if !g.updateGroupFromSource(sourceGitlab, sourceGroup, destinationGroup, groupCreationOptions) {
+			outcome = telemetry.OutcomeFailure
+		}
+
+		telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationCreate, outcome)
 
 		return destinationGroup
 	}

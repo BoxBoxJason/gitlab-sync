@@ -15,7 +15,9 @@ import (
 
 // updateGroupFromSource updates the destination group with settings from the source group.
 // It copies the group avatar and updates the group attributes.
-func (g *GitlabInstance) updateGroupFromSource(sourceGitlabInstance *GitlabInstance, sourceGroup, destinationGroup *gitlab.Group, copyOptions *mirrorcfg.MirroringOptions) {
+//
+// It returns false when the attributes or avatar sync failed.
+func (g *GitlabInstance) updateGroupFromSource(sourceGitlabInstance *GitlabInstance, sourceGroup, destinationGroup *gitlab.Group, copyOptions *mirrorcfg.MirroringOptions) bool {
 	// Immediately capture pointers in local variables to avoid any late overrides
 	srcGroup := sourceGroup
 	dstGroup := destinationGroup
@@ -24,8 +26,10 @@ func (g *GitlabInstance) updateGroupFromSource(sourceGitlabInstance *GitlabInsta
 	if srcGroup == nil || dstGroup == nil {
 		helpers.Report(errors.New("source or destination group is nil"))
 
-		return
+		return false
 	}
+
+	var failures taskFailures
 
 	waitGroup := sync.WaitGroup{}
 	waitGroup.Add(groupUpdateTasks)
@@ -33,16 +37,18 @@ func (g *GitlabInstance) updateGroupFromSource(sourceGitlabInstance *GitlabInsta
 	go func(sg, dg *gitlab.Group, cp *mirrorcfg.MirroringOptions) {
 		defer waitGroup.Done()
 
-		helpers.Report(g.syncGroupAttributes(sg, dg, cp))
+		failures.Report(g.syncGroupAttributes(sg, dg, cp))
 	}(srcGroup, dstGroup, cpOpts)
 
 	go func(sg, dg *gitlab.Group) {
 		defer waitGroup.Done()
 
-		helpers.Report(sourceGitlabInstance.copyGroupAvatar(g, dg, sg))
+		failures.Report(sourceGitlabInstance.copyGroupAvatar(g, dg, sg))
 	}(srcGroup, dstGroup)
 
 	waitGroup.Wait()
+
+	return !failures.Failed()
 }
 
 // copyGroupAvatar copies the avatar from the source group to the destination group.

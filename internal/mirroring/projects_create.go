@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
@@ -54,18 +55,25 @@ func (g *GitlabInstance) CreateProject(sourceProjectPath string, projectCreation
 
 	var err error
 
+	// Check if the project already exists in the destination GitLab instance
+	// If it does not exist, create it
+	operation := telemetry.OperationSync
+	if destinationProject == nil {
+		operation = telemetry.OperationCreate
+	}
+
 	sourceProject := sourceGitlab.GetProject(sourceProjectPath)
 	if sourceProject == nil {
+		telemetry.RecordEntity(telemetry.EntityProject, operation, telemetry.OutcomeFailure)
 		helpers.ReportBlocking(fmt.Errorf("project %s not found in source GitLab instance (internal error, please review script)", sourceProjectPath))
 
 		return nil
 	}
 
-	// Check if the project already exists in the destination GitLab instance
-	// If it does not exist, create it
 	if destinationProject == nil {
 		destinationProject, err = g.CreateProjectFromSource(sourceProject, projectCreationOptions)
 		if err != nil || destinationProject == nil {
+			telemetry.RecordEntity(telemetry.EntityProject, operation, telemetry.OutcomeFailure)
 			helpers.ReportBlocking(fmt.Errorf("failed to create project %s in destination GitLab instance: %w", destinationProjectPath, err))
 
 			return nil
@@ -84,7 +92,12 @@ func (g *GitlabInstance) CreateProject(sourceProjectPath string, projectCreation
 	}
 
 	// If the project already exists, update it with the source project details
-	g.UpdateProjectFromSource(sourceGitlab, sourceProject, destinationProject, projectCreationOptions)
+	outcome := telemetry.OutcomeSuccess
+	if !g.UpdateProjectFromSource(sourceGitlab, sourceProject, destinationProject, projectCreationOptions) {
+		outcome = telemetry.OutcomeFailure
+	}
+
+	telemetry.RecordEntity(telemetry.EntityProject, operation, outcome)
 
 	zap.L().Info("Completed project mirroring", zap.String(RoleSource, sourceProjectPath), zap.String(RoleDestination, destinationProjectPath))
 
@@ -150,6 +163,7 @@ func enqueueOptionalProjectTasks(
 	destinationProject *gitlab.Project,
 	copyOptions *mirrorcfg.MirroringOptions,
 	waitGroup *sync.WaitGroup,
+	failures *taskFailures,
 ) {
 	if helpers.Deref(copyOptions.CICDCatalog, false) {
 		waitGroup.Add(1)
@@ -157,7 +171,7 @@ func enqueueOptionalProjectTasks(
 		go func(project *gitlab.Project) {
 			defer waitGroup.Done()
 
-			helpers.Report(destinationGitlabInstance.AddProjectToCICDCatalog(project))
+			failures.Report(destinationGitlabInstance.AddProjectToCICDCatalog(project))
 		}(destinationProject)
 	}
 

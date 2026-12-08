@@ -197,6 +197,8 @@ func executeMirroringCommand(args *mirrorcfg.ParserArgs, mirrorMappingPath, logF
 
 	args.MirrorMapping = mapping
 
+	finishTelemetry := startTelemetry(args)
+
 	// Errors are logged by MirrorGitlabs as they occur; only the resulting
 	// exit code is consulted here.
 	mirroring.MirrorGitlabs(args)
@@ -215,6 +217,9 @@ func executeMirroringCommand(args *mirrorcfg.ParserArgs, mirrorMappingPath, logF
 			zap.L().Warn("Mirroring process finished with non-blocking errors")
 		}
 	}
+
+	// Flushed before Execute returns and main exits: os.Exit skips deferred calls.
+	finishTelemetry(code)
 }
 
 // resolveExitCode turns the exit code derived from the reported errors into the

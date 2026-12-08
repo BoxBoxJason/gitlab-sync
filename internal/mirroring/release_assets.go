@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -258,7 +259,16 @@ func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, desti
 	}
 
 	for _, plan := range planReleaseAssets(sourceRoot, release) {
-		err := g.MirrorReleaseAsset(sourceGitlab, destinationProject, release.TagName, plan, linksByName[plan.Link.Name])
+		existingLink := linksByName[plan.Link.Name]
+
+		operation := telemetry.OperationCreate
+		if existingLink != nil {
+			operation = telemetry.OperationSync
+		}
+
+		err := g.MirrorReleaseAsset(sourceGitlab, destinationProject, release.TagName, plan, existingLink)
+		telemetry.RecordEntity(telemetry.EntityAsset, operation, telemetry.OutcomeOf(err))
+
 		if err != nil {
 			helpers.Report(fmt.Errorf("failed to mirror asset %s of release %s in project %s: %w", plan.Link.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
 		}
@@ -269,6 +279,8 @@ func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, desti
 	// What is left are the destination links the source release does not have.
 	for _, staleLink := range linksByName {
 		err := g.DeleteStaleReleaseAsset(destinationProject, release.TagName, staleLink, referenced)
+		telemetry.RecordEntity(telemetry.EntityAsset, telemetry.OperationDelete, telemetry.OutcomeOf(err))
+
 		if err != nil {
 			helpers.Report(fmt.Errorf("failed to delete asset %s of release %s in project %s: %w", staleLink.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
 		}

@@ -3,6 +3,7 @@ package helpers
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,12 +23,17 @@ import (
 // cache is an optimisation, never a source of truth.
 func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) (*git.Repository, error) {
 	repo := openCachedRepo(repoPath, sourceURL)
-	if repo != nil {
+	if repo == nil {
+		notifyCacheLookup(cacheMissOrInvalid(repoPath))
+	} else {
 		err := fetchMirror(repo, sourceURL, pullAuth)
 		if err == nil {
+			notifyCacheLookup(CacheHit)
+
 			return repo, nil
 		}
 
+		notifyCacheLookup(CacheInvalid)
 		zap.L().Warn("Failed to refresh the cached repository, cloning it again", zap.String("path", repoPath), zap.String("sourceURL", sourceURL), zap.Error(err))
 	}
 
@@ -39,6 +45,17 @@ func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) (
 	}
 
 	return cloneCachedRepo(repoPath, sourceURL, pullAuth)
+}
+
+// cacheMissOrInvalid tells, for a cache entry that could not be opened, whether
+// nothing was cached at repoPath yet (a miss) or something unusable was.
+func cacheMissOrInvalid(repoPath string) CacheResult {
+	_, err := os.Stat(repoPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return CacheMiss
+	}
+
+	return CacheInvalid
 }
 
 // openCachedRepo opens the bare mirror at repoPath, returning nil when the cache

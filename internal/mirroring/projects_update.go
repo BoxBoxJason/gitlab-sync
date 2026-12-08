@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
@@ -12,11 +13,36 @@ import (
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
+// taskFailures reports errors exactly like helpers.Report, and remembers whether
+// any was reported, so a caller can tell whether a group of concurrent tasks all
+// succeeded without changing how their errors are reported.
+type taskFailures struct {
+	failed atomic.Bool
+}
+
+// Report reports a non-nil err with helpers.Report and records the failure.
+func (t *taskFailures) Report(err error) {
+	if err == nil {
+		return
+	}
+
+	t.failed.Store(true)
+	helpers.Report(err)
+}
+
+// Failed reports whether any error was reported.
+func (t *taskFailures) Failed() bool {
+	return t.failed.Load()
+}
+
 // UpdateProjectFromSource updates the destination project with settings from the source project.
 // It enables the project mirror pull, copies the project avatar, and optionally adds the project to the CI/CD catalog.
 // It also mirrors releases if the option is set.
 // The function uses goroutines to perform these tasks concurrently and waits for all of them to finish.
-func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabInstance, sourceProject, destinationProject *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) {
+//
+// It returns false when one of the project's own tasks (git, attributes, avatar,
+// CI/CD catalog) failed. Releases and issues are counted as their own entities.
+func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabInstance, sourceProject, destinationProject *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) bool {
 	// Immediately capture pointers in local variables to avoid any late overrides
 	srcProj := sourceProject
 
@@ -24,29 +50,31 @@ func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabIns
 	if srcProj == nil || dstProj == nil {
 		helpers.Report(errors.New("source or destination project is nil"))
 
-		return
+		return false
 	}
+
+	var failures taskFailures
 
 	releasesOptions := g.releasesMirroringOptions(dstProj, copyOptions)
 
 	waitGroup := sync.WaitGroup{}
 	waitGroup.Add(updateProjectBaseTasks)
 
-	g.mirrorProjectGitFirst(sourceGitlabInstance, srcProj, dstProj, copyOptions)
+	g.mirrorProjectGitFirst(sourceGitlabInstance, srcProj, dstProj, copyOptions, &failures)
 
 	go func(sourceProj, destinationProj *gitlab.Project) {
 		defer waitGroup.Done()
 
-		helpers.Report(g.SyncProjectAttributes(sourceProj, destinationProj, copyOptions))
+		failures.Report(g.SyncProjectAttributes(sourceProj, destinationProj, copyOptions))
 	}(srcProj, dstProj)
 
 	go func(sourceProj, destinationProj *gitlab.Project) {
 		defer waitGroup.Done()
 
-		helpers.Report(sourceGitlabInstance.CopyProjectAvatar(g, destinationProj, sourceProj))
+		failures.Report(sourceGitlabInstance.CopyProjectAvatar(g, destinationProj, sourceProj))
 	}(srcProj, dstProj)
 
-	enqueueOptionalProjectTasks(g, sourceGitlabInstance, srcProj, dstProj, copyOptions, &waitGroup)
+	enqueueOptionalProjectTasks(g, sourceGitlabInstance, srcProj, dstProj, copyOptions, &waitGroup, &failures)
 
 	// Wait for git duplication and the attribute/avatar/optional tasks to finish
 	waitGroup.Wait()
@@ -54,6 +82,8 @@ func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabIns
 	if helpers.Deref(copyOptions.MirrorReleases, false) {
 		g.MirrorReleases(sourceGitlabInstance, srcProj, dstProj, releasesOptions)
 	}
+
+	return !failures.Failed()
 }
 
 // releasesMirroringOptions prepares the release mirroring of destinationProject. It
@@ -82,7 +112,7 @@ func (g *GitlabInstance) releasesMirroringOptions(destinationProject *gitlab.Pro
 }
 
 // mirrorProjectGitFirst runs the git side of the mirroring before any project
-// attribute is touched, reporting any failure straight away.
+// attribute is touched, reporting any failure straight away through failures.
 //
 // The ordering matters: on a freshly created project the repository is still empty
 // and GitLab refuses a default_branch pointing at a branch that does not exist yet.
@@ -94,13 +124,14 @@ func (g *GitlabInstance) mirrorProjectGitFirst(
 	sourceProject *gitlab.Project,
 	destinationProject *gitlab.Project,
 	copyOptions *mirrorcfg.MirroringOptions,
+	failures *taskFailures,
 ) {
 	err := g.MirrorProjectGit(sourceGitlabInstance, sourceProject, destinationProject, copyOptions)
 	if err == nil {
 		return
 	}
 
-	helpers.Report(fmt.Errorf("failed to mirror project repository %s -> %s: %w", sourceProject.PathWithNamespace, destinationProject.PathWithNamespace, err))
+	failures.Report(fmt.Errorf("failed to mirror project repository %s -> %s: %w", sourceProject.PathWithNamespace, destinationProject.PathWithNamespace, err))
 }
 
 // SyncProjectAttributes updates the destination project with settings from the source project.

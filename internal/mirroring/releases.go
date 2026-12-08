@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
+
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 )
@@ -184,7 +186,7 @@ func (g *GitlabInstance) MirrorReleases(sourceGitlab *GitlabInstance, sourceProj
 	}
 
 	mirrorProjectEntities(
-		"release",
+		telemetry.EntityRelease,
 		sourceProject,
 		destinationProject,
 		g.FetchProjectReleasesTags,

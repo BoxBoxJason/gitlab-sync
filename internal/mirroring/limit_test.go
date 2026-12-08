@@ -34,7 +34,7 @@ func TestLimitedTransportBoundsInFlightRequests(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	client := &http.Client{Transport: newLimitedTransport(nil, make(chan struct{}, limit))}
+	client := &http.Client{Transport: newLimitedTransport(nil, make(chan struct{}, limit), nil)}
 
 	var waitGroup sync.WaitGroup
 

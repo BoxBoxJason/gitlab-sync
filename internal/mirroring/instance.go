@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	"github.com/Masterminds/semver/v3"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+	"go.opentelemetry.io/otel"
 	"go.uber.org/zap"
 )
 
@@ -93,10 +95,18 @@ type GitlabInstanceOpts struct {
 // NewGitlabInstance creates a new GitlabInstance with the provided parameters
 // and initializes the GitLab client with a custom HTTP client.
 func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
+	// Times every API attempt and counts the retries, for this instance role.
+	// The interceptor wraps the leaf transport when the client is built, so the
+	// concurrency limiter added afterwards (limitConcurrency) sits outside it: the
+	// request duration excludes the wait for a slot, which is measured apart.
+	apiMetrics := telemetry.NewAPIInstrumentation(otel.GetMeterProvider(), initArgs.Role)
+
 	clientOpts := []gitlab.ClientOptionFunc{
 		gitlab.WithBaseURL(initArgs.GitlabURL),
 		gitlab.WithCustomRetryMax(initArgs.MaxRetries),
 		gitlab.WithCustomBackoff(retryablehttp.DefaultBackoff),
+		gitlab.WithInterceptor(apiMetrics.Interceptor),
+		gitlab.WithRequestLogHook(apiMetrics.RetryHook),
 	}
 	if initArgs.UserAgent != "" {
 		clientOpts = append(clientOpts, gitlab.WithUserAgent(initArgs.UserAgent))
@@ -121,7 +131,7 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}
 
-	gitlabInstance.limitConcurrency(initArgs)
+	gitlabInstance.limitConcurrency(initArgs, apiMetrics.RecordSlotWait)
 
 	if initArgs.GitlabToken != "" {
 		// Get the current user ID

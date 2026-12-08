@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	"go.uber.org/zap"
@@ -153,6 +154,10 @@ func fetchInitialData(
 func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 	zap.L().Info("Starting GitLab mirroring process", zap.String(RoleSource, gitlabMirrorArgs.SourceGitlabURL), zap.String(RoleDestination, gitlabMirrorArgs.DestinationGitlabURL))
 
+	// The fetch phase covers the connection to both instances and the fetch of
+	// their groups and projects. It is not recorded when the run stops early.
+	endFetchPhase := telemetry.TimePhase(telemetry.PhaseFetch)
+
 	instances, err := createMirroringInstances(gitlabMirrorArgs)
 	if err != nil {
 		helpers.ReportBlocking(err)
@@ -191,19 +196,27 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 		filters.destinationGroups,
 	)
 
+	endFetchPhase()
+
 	zap.L().Debug("Fully Computed Mirror Mapping", zap.Any("MirrorMapping", gitlabMirrorArgs.MirrorMapping))
 
 	// In case of dry run, simply print the groups and projects that would be created or updated
 	if gitlabMirrorArgs.DryRun {
-		destinationGitlabInstance.DryRun(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+		telemetry.RunPhase(telemetry.PhaseDryRun, func() {
+			destinationGitlabInstance.DryRun(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+		})
 
 		return
 	}
 
 	// Create groups and projects in the destination GitLab instance (Groups must be created before projects)
-	destinationGitlabInstance.CreateGroups(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+	telemetry.RunPhase(telemetry.PhaseGroups, func() {
+		destinationGitlabInstance.CreateGroups(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+	})
 
-	destinationGitlabInstance.CreateProjects(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+	telemetry.RunPhase(telemetry.PhaseProjects, func() {
+		destinationGitlabInstance.CreateProjects(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
+	})
 }
 
 // mirrorFilters holds the project and group paths to fetch on each side of the mirroring.

@@ -41,6 +41,8 @@ func Report(err error) {
 		}
 	}
 
+	notifyReport(Severity(severity))
+
 	if Severity(severity) == SeverityBlocking {
 		zap.L().Error(err.Error())
 	} else {

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 )
 
 // limitedTransport bounds the number of requests a client has in flight at once.
@@ -17,20 +18,25 @@ import (
 type limitedTransport struct {
 	next  http.RoundTripper
 	slots chan struct{}
+	// onWait, when set, receives how long each request waited for its slot.
+	onWait func(*http.Request, time.Duration)
 }
 
 // newLimitedTransport bounds next with slots, whose capacity is the number of
-// requests in flight at once. Clients sharing slots share the bound.
-func newLimitedTransport(next http.RoundTripper, slots chan struct{}) *limitedTransport {
+// requests in flight at once. Clients sharing slots share the bound. onWait,
+// when not nil, is told how long each request waited for its slot.
+func newLimitedTransport(next http.RoundTripper, slots chan struct{}, onWait func(*http.Request, time.Duration)) *limitedTransport {
 	if next == nil {
 		next = http.DefaultTransport
 	}
 
-	return &limitedTransport{next: next, slots: slots}
+	return &limitedTransport{next: next, slots: slots, onWait: onWait}
 }
 
 // RoundTrip implements http.RoundTripper.
 func (t *limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	start := time.Now()
+
 	select {
 	case t.slots <- struct{}{}:
 	case <-req.Context().Done():
@@ -40,6 +46,10 @@ func (t *limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		}
 
 		return nil, fmt.Errorf("waiting for a request slot: %w", req.Context().Err())
+	}
+
+	if t.onWait != nil {
+		t.onWait(req, time.Since(start))
 	}
 
 	resp, err := t.next.RoundTrip(req)
@@ -80,8 +90,9 @@ func (b *slotReleasingBody) Close() error {
 
 // limitConcurrency applies the API and git concurrency bounds of opts. The API
 // requests draw from opts.apiSlots when it is set, so instances talking to the
-// same server share one bound.
-func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts) {
+// same server share one bound. onSlotWait, when not nil, is told how long each
+// API request waited for its slot.
+func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts, onSlotWait func(*http.Request, time.Duration)) {
 	if opts.APIConcurrency > 0 {
 		slots := opts.apiSlots
 		if slots == nil {
@@ -89,7 +100,7 @@ func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts) {
 		}
 
 		httpClient := g.Gitlab.HTTPClient()
-		httpClient.Transport = newLimitedTransport(httpClient.Transport, slots)
+		httpClient.Transport = newLimitedTransport(httpClient.Transport, slots, onSlotWait)
 	}
 
 	if opts.GitConcurrency > 0 {

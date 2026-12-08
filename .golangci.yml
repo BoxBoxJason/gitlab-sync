@@ -93,6 +93,9 @@ linters:
             - github.com/spf13/pflag
             - gitlab.com/gitlab-org/api/client-go/v3
             - go.opentelemetry.io/otel
+            # Decodes the OTLP exports in the e2e tests: already in the binary through the exporter.
+            - go.opentelemetry.io/proto/slim/otlp
+            - google.golang.org/protobuf
             - go.uber.org/zap
     errcheck:
       # Report about not checking of errors in type assertions: `a := b.(MyStruct)`.

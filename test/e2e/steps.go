@@ -43,6 +43,7 @@ func initializeScenario(env *environment) func(*godog.ScenarioContext) {
 		state.registerRequestSteps(scenario)
 		state.registerEntitySteps(scenario)
 		state.registerReleaseSteps(scenario)
+		state.registerMetricSteps(scenario)
 	}
 }
 

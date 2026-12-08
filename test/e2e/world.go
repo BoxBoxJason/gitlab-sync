@@ -75,6 +75,11 @@ type world struct {
 	branches map[string][]string
 	// groups are the IDs of the groups of the scenario, by full path.
 	groups map[string]int64
+	// collector receives the metrics of the scenarios about them.
+	collector *collector
+	// environ holds the environment variables the runs are given, on top of
+	// the base ones.
+	environ map[string]string
 	// proxies holds, per role, the proxy of an observed scenario.
 	proxies map[string]*proxy
 	// tokens holds, per role, the token replacing the administrator one.
@@ -107,6 +112,7 @@ func newWorld(env *environment) (*world, error) {
 		suffix:      strconv.FormatInt(time.Now().UnixNano(), 36),
 		branches:    make(map[string][]string),
 		groups:      make(map[string]int64),
+		environ:     make(map[string]string),
 		proxies:     make(map[string]*proxy),
 		tokens:      make(map[string]string),
 		unreachable: make(map[string]string),
@@ -135,6 +141,10 @@ func (w *world) observe() error {
 func (w *world) close() error {
 	for _, running := range w.proxies {
 		running.close()
+	}
+
+	if w.collector != nil {
+		w.collector.close()
 	}
 
 	err := os.RemoveAll(w.work)
@@ -260,7 +270,13 @@ func (w *world) makeUnreachable(role string) error {
 // expand replaces the placeholders a scenario can use in its mapping, arguments,
 // patterns and URLs.
 func (w *world) expand(text string) string {
+	collectorURL := "{collector}"
+	if w.collector != nil {
+		collectorURL = w.collector.server.URL
+	}
+
 	return strings.NewReplacer(
+		"{collector}", collectorURL,
 		"{source}", w.groupPath(roleSource),
 		"{destination}", w.groupPath(roleDestination),
 		"{source_url}", w.url(roleSource),

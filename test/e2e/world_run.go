@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -32,6 +33,15 @@ func (w *world) execute(args []string) error {
 		"HOME=" + w.work,
 		"TMPDIR=" + w.work,
 		"GOCOVERDIR=" + w.env.bin.coverDir,
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(w.environ)) {
+		command.Env = append(command.Env, name+"="+w.environ[name])
+	}
+
+	// The collector keeps what the last run exported.
+	if w.collector != nil {
+		w.collector.reset()
 	}
 
 	var stdout, stderr bytes.Buffer

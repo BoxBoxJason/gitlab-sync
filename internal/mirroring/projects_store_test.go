@@ -202,3 +202,40 @@ func TestStoreProject(t *testing.T) {
 		})
 	}
 }
+
+// TestStoreInheritsPruneDestinationRefs checks that the projects and subgroups
+// discovered under a mapped group carry its prune_destination_refs option.
+func TestStoreInheritsPruneDestinationRefs(t *testing.T) {
+	t.Parallel()
+
+	for _, prune := range []*bool{nil, new(true), new(false)} {
+		mirrorMapping := &mirrorcfg.MirrorMapping{
+			Projects: map[string]*mirrorcfg.MirroringOptions{},
+			Groups: map[string]*mirrorcfg.MirroringOptions{
+				"test": {DestinationPath: "mirror", PruneDestinationRefs: prune},
+			},
+		}
+
+		gitlabInstance := setupTestServer(t, RoleSource, InstanceSizeBig)
+		gitlabInstance.StoreGroup(testGroup, "test", mirrorMapping)
+		gitlabInstance.storeProject(testProject, testGroup.FullPath, mirrorMapping)
+
+		groupOptions, ok := mirrorMapping.GetGroup(testGroup.FullPath)
+		if !ok {
+			t.Fatalf("expected group %q in mirror mapping", testGroup.FullPath)
+		}
+
+		projectOptions, ok := mirrorMapping.GetProject(testProject.PathWithNamespace)
+		if !ok {
+			t.Fatalf("expected project %q in mirror mapping", testProject.PathWithNamespace)
+		}
+
+		if groupOptions.PruneDestinationRefs != prune {
+			t.Errorf("subgroup prune_destination_refs = %v; want %v", groupOptions.PruneDestinationRefs, prune)
+		}
+
+		if projectOptions.PruneDestinationRefs != prune {
+			t.Errorf("project prune_destination_refs = %v; want %v", projectOptions.PruneDestinationRefs, prune)
+		}
+	}
+}

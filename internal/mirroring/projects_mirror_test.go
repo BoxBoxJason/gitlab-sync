@@ -97,18 +97,21 @@ func TestMirrorPushOptions(t *testing.T) {
 		mirrorOptions     *mirrorcfg.MirroringOptions
 		name              string
 		wantSkipPipelines bool
+		wantKeepStaleRefs bool
 	}{
-		{nil, "no mirroring options", true},
-		{&mirrorcfg.MirroringOptions{}, "mirror_trigger_builds unset", true},
-		{&mirrorcfg.MirroringOptions{MirrorTriggerBuilds: new(false)}, "mirror_trigger_builds disabled", true},
-		{&mirrorcfg.MirroringOptions{MirrorTriggerBuilds: new(true)}, "mirror_trigger_builds enabled", false},
+		{nil, "no mirroring options", true, false},
+		{&mirrorcfg.MirroringOptions{}, "mirror_trigger_builds unset", true, false},
+		{&mirrorcfg.MirroringOptions{MirrorTriggerBuilds: new(false)}, "mirror_trigger_builds disabled", true, false},
+		{&mirrorcfg.MirroringOptions{MirrorTriggerBuilds: new(true)}, "mirror_trigger_builds enabled", false, false},
+		{&mirrorcfg.MirroringOptions{PruneDestinationRefs: new(true)}, "prune_destination_refs enabled", true, false},
+		{&mirrorcfg.MirroringOptions{PruneDestinationRefs: new(false)}, "prune_destination_refs disabled", true, true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			want := helpers.MirrorPushOptions{SkipPipelines: tt.wantSkipPipelines}
+			want := helpers.MirrorPushOptions{SkipPipelines: tt.wantSkipPipelines, KeepStaleRefs: tt.wantKeepStaleRefs}
 			if got := mirrorPushOptions(tt.mirrorOptions); got != want {
 				t.Errorf("mirrorPushOptions() = %+v; want %+v", got, want)
 			}

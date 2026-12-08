@@ -19,6 +19,7 @@ Allowed options are:
 | `mirror_trigger_builds` | Whether to trigger builds on the destination project when a push is made to the source project (default: `false`). On a freemium destination, `false` makes gitlab-sync push with push options that keep the synchronization from running CI (see [Freemium destinations]({{< relref "freemium" >}})). ⚠️ Earlier versions of gitlab-sync always started pipelines on freemium destinations: set it to `true` to keep that behaviour. |
 | `mirror_releases` | Whether to mirror releases from the source project to the destination project. |
 | `mirror_release_assets` | Whether to also keep the release asset links (and their files) in sync (requires `mirror_releases`), including on releases that already exist on the destination. ⚠️ Deletes destination releases, links and files that no longer exist on the source. See [Release assets](#release-assets). |
+| `prune_destination_refs` | Whether a freemium mirroring deletes the destination branches and tags the source does not hold (default: `true`, the destination repository ends up an exact copy of the source one). Set it to `false` to keep the branches and tags that only exist on the destination; the refs the source holds are still force-pushed, so a destination branch with the same name as a source branch is still overwritten. Ignored on premium destinations, which use GitLab pull mirroring (see [Freemium destinations]({{< relref "freemium" >}})). |
 | `claim_ownership` | Whether to make the authenticated user (the owner of the destination token) an Owner of the destination project / group. On a group, the user is added or promoted as an Owner on every run. On a project, the access level is reasserted on every run, so a user that was added at a lower level, or by a previous run under a different account, is promoted to Owner. |
 
 Be aware that the destination path must be unique for each project / group. If you try to synchronize a project / group with the same destination path as an existing project / group, the synchronization will fail.
@@ -37,7 +38,8 @@ Also, the destination namespace must exist on the destination GitLab instance. I
       "visibility": "public",
       "mirror_trigger_builds": false,
       "mirror_releases": false,
-      "mirror_release_assets": false
+      "mirror_release_assets": false,
+      "prune_destination_refs": true
     }
   },
   "groups": {
@@ -48,7 +50,8 @@ Also, the destination namespace must exist on the destination GitLab instance. I
       "visibility": "public",
       "mirror_trigger_builds": false,
       "mirror_releases": false,
-      "mirror_release_assets": false
+      "mirror_release_assets": false,
+      "prune_destination_refs": true
     }
   }
 }

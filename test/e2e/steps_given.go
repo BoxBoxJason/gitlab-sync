@@ -43,6 +43,7 @@ func (s *steps) registerGivenSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the `+role+` project "([^"]+)" has a commit on "([^"]+)"$`, s.commit)
 	scenario.Step(`^the source project "([^"]+)" has a CI configuration$`, s.ciConfiguration)
 	scenario.Step(`^the `+role+` project "([^"]+)" has the tag "([^"]+)" on "([^"]+)"$`, s.tag)
+	scenario.Step(`^the `+role+` project "([^"]+)" has the branch "([^"]+)" on "([^"]+)"$`, s.branch)
 	scenario.Step(`^the `+role+` project "([^"]+)" has the (opened|closed) issue "([^"]*)"$`, s.issue)
 	scenario.Step(`^the `+role+` project "([^"]+)" has the release "([^"]+)"$`, s.release)
 	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" has the link "([^"]*)" to "([^"]*)"$`, s.releaseLink)

@@ -60,21 +60,32 @@ type ParserArgs struct {
 // - issues: whether to mirror the issues.
 // - mirror_release_assets: whether to mirror the release asset links (and the files
 // they point to on the source instance). Only used when mirror_releases is enabled.
+// - prune_destination_refs: whether a freemium mirroring deletes the destination branches
+// and tags the source does not hold (default: true).
 type MirroringOptions struct {
-	CICDCatalog         *bool   `json:"ci_cd_catalog"`
-	MirrorIssues        *bool   `json:"mirror_issues"`
-	MirrorTriggerBuilds *bool   `json:"mirror_trigger_builds"`
-	Visibility          *string `json:"visibility"`
-	MirrorReleases      *bool   `json:"mirror_releases"`
-	MirrorReleaseAssets *bool   `json:"mirror_release_assets"`
-	ClaimOwnership      *bool   `json:"claim_ownership"`
-	DestinationPath     string  `json:"destination_path"`
+	CICDCatalog          *bool   `json:"ci_cd_catalog"`
+	MirrorIssues         *bool   `json:"mirror_issues"`
+	MirrorTriggerBuilds  *bool   `json:"mirror_trigger_builds"`
+	Visibility           *string `json:"visibility"`
+	MirrorReleases       *bool   `json:"mirror_releases"`
+	MirrorReleaseAssets  *bool   `json:"mirror_release_assets"`
+	ClaimOwnership       *bool   `json:"claim_ownership"`
+	PruneDestinationRefs *bool   `json:"prune_destination_refs"`
+	DestinationPath      string  `json:"destination_path"`
 }
 
 // TriggerBuilds reports whether mirroring must run CI on the destination
 // (mirror_trigger_builds). An unset option, or no options at all, counts as disabled.
 func (o *MirroringOptions) TriggerBuilds() bool {
 	return o != nil && o.MirrorTriggerBuilds != nil && *o.MirrorTriggerBuilds
+}
+
+// PruneStaleRefs reports whether a freemium mirroring must delete the destination
+// branches and tags the source does not hold (prune_destination_refs). An unset
+// option, or no options at all, counts as enabled, which keeps the destination an
+// exact copy of the source.
+func (o *MirroringOptions) PruneStaleRefs() bool {
+	return o == nil || o.PruneDestinationRefs == nil || *o.PruneDestinationRefs
 }
 
 // MirrorMapping defines the mapping of projects and groups

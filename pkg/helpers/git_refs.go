@@ -14,6 +14,17 @@ import (
 	"go.uber.org/zap"
 )
 
+// refSpecs returns the refspecs of a mirroring push of repo to remote: the ones of
+// mirrorPushRefSpecs, or with KeepStaleRefs only the updates (see pushableRefSpecs),
+// in which case the destination is not even listed.
+func (o MirrorPushOptions) refSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]config.RefSpec, error) {
+	if o.KeepStaleRefs {
+		return pushableRefSpecs(repo)
+	}
+
+	return mirrorPushRefSpecs(repo, remote, pushAuth)
+}
+
 // mirrorPushRefSpecs builds the refspecs of a mirroring push: one forced
 // wildcard update per ref namespace held locally (see pushableRefSpecs), followed
 // by one explicit deletion per destination ref that no longer exists at the source.

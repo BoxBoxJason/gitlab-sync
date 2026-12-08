@@ -264,3 +264,28 @@ func TestMirroringOptionsTriggerBuilds(t *testing.T) {
 		})
 	}
 }
+
+func TestMirroringOptionsPruneStaleRefs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		options *MirroringOptions
+		name    string
+		want    bool
+	}{
+		{nil, "no options", true},
+		{&MirroringOptions{}, "prune_destination_refs unset", true},
+		{&MirroringOptions{PruneDestinationRefs: new(true)}, "prune_destination_refs enabled", true},
+		{&MirroringOptions{PruneDestinationRefs: new(false)}, "prune_destination_refs disabled", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.options.PruneStaleRefs(); got != tt.want {
+				t.Errorf("PruneStaleRefs() = %v; want %v", got, tt.want)
+			}
+		})
+	}
+}

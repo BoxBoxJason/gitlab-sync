@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -87,6 +86,7 @@ type GitlabInstanceOpts struct {
 	// APIConcurrency bounds the API requests in flight at once. Zero or less means no bound.
 	APIConcurrency int
 	// GitConcurrency bounds the git clones and pushes running at once. Zero or less means no bound.
+	// Only the destination instance needs it: it runs every clone and push (see MirrorProjectGit).
 	GitConcurrency int
 }
 
@@ -283,26 +283,4 @@ func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct
 	}()
 
 	waitGroup.Wait()
-}
-
-// GetParentNamespaceID retrieves the parent namespace ID for a given project or group path.
-// It checks if the parent path is already in the instance groups cache.
-//
-// If not, it returns an error indicating that the parent group was not found.
-func (g *GitlabInstance) GetParentNamespaceID(projectOrGroupPath string) (int64, error) {
-	parentGroupID := int64(-1)
-	parentPath := filepath.Dir(projectOrGroupPath)
-
-	var err error
-
-	if parentPath != "." && parentPath != "/" {
-		// Check if parent path is already in the instance groups cache
-		if parentGroup := g.GetGroup(parentPath); parentGroup != nil {
-			parentGroupID = parentGroup.ID
-		} else {
-			err = fmt.Errorf("parent group not found for path: %s", parentPath)
-		}
-	}
-
-	return parentGroupID, err
 }

@@ -4,9 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -141,7 +139,7 @@ func TestGitCacheMirrorRepoRebuildsBrokenEntry(t *testing.T) {
 
 // TestGitCacheMirrorRepoTakesSlotAfterLock checks that a mirroring waiting for
 // the cache entry lock holds no transfer slot: the slot is only taken once the
-// lock is free, and released when the mirroring is over.
+// mirroring holds the lock, and released when the mirroring is over.
 func TestGitCacheMirrorRepoTakesSlotAfterLock(t *testing.T) {
 	t.Parallel()
 
@@ -165,39 +163,27 @@ func TestGitCacheMirrorRepoTakesSlotAfterLock(t *testing.T) {
 		t.Fatalf("repoPath failed: %v", err)
 	}
 
-	releaseLock, err := cache.lock(entryPath)
-	if err != nil {
-		t.Fatalf("failed to lock the cache entry: %v", err)
-	}
+	acquired, released := false, false
 
-	var acquired, released atomic.Bool
-
+	// Nothing else locks the entry, so it is only locked when the slot is taken
+	// if the mirroring took the lock first.
 	acquireSlot := func() func() {
-		acquired.Store(true)
+		acquired = true
 
-		return func() { released.Store(true) }
+		if releaseLock, locked := cache.tryLock(entryPath); locked {
+			releaseLock()
+			t.Error("the slot was taken before the cache entry was locked")
+		}
+
+		return func() { released = true }
 	}
 
-	done := make(chan error, 1)
-
-	go func() {
-		done <- MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, acquireSlot)
-	}()
-
-	time.Sleep(100 * time.Millisecond)
-
-	if acquired.Load() {
-		t.Fatal("the slot was taken while the cache entry was still locked")
-	}
-
-	releaseLock()
-
-	if err = <-done; err != nil {
+	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, acquireSlot); err != nil {
 		t.Fatalf("MirrorRepo failed: %v", err)
 	}
 
-	if !acquired.Load() || !released.Load() {
-		t.Errorf("slot acquired = %t, released = %t; want both", acquired.Load(), released.Load())
+	if !acquired || !released {
+		t.Errorf("slot acquired = %t, released = %t; want both", acquired, released)
 	}
 }
 

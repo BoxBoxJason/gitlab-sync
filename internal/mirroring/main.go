@@ -37,10 +37,10 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		Role:           RoleSource,
 		MaxRetries:     gitlabMirrorArgs.Retry,
 		APIConcurrency: gitlabMirrorArgs.APIConcurrency,
-		GitConcurrency: gitlabMirrorArgs.GitConcurrency,
-		InstanceSize:   sourceGitlabSize,
-		UserAgent:      gitlabMirrorArgs.UserAgent,
-		apiSlots:       apiSlots,
+		// No GitConcurrency: the destination runs the clones and pushes, so it holds the git bound.
+		InstanceSize: sourceGitlabSize,
+		UserAgent:    gitlabMirrorArgs.UserAgent,
+		apiSlots:     apiSlots,
 	})
 	if err != nil {
 		return mirroringInstances{}, err

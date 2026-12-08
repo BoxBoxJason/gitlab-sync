@@ -45,7 +45,8 @@ func (g *GitlabInstance) FetchProjectIssues(project *gitlab.Project) ([]*gitlab.
 
 		issues = append(issues, fetchedIssues...)
 
-		if resp.CurrentPage >= resp.TotalPages {
+		// GitLab omits the total page count above 10,000 results: follow the next page instead.
+		if resp == nil || resp.NextPage == 0 {
 			break
 		}
 

@@ -54,6 +54,14 @@ func (t *limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return resp, nil
 }
 
+// CloseIdleConnections forwards to the wrapped transport, so http.Client.CloseIdleConnections
+// (called by the retrying client after failures) still reaches it.
+func (t *limitedTransport) CloseIdleConnections() {
+	if closer, ok := t.next.(interface{ CloseIdleConnections() }); ok {
+		closer.CloseIdleConnections()
+	}
+}
+
 // slotReleasingBody frees the request slot once, when the body is closed.
 type slotReleasingBody struct {
 	io.ReadCloser

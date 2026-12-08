@@ -7,6 +7,7 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
@@ -56,7 +57,9 @@ func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, 
 		}
 
 		waitGroup.Go(func() {
-			helpers.Report(g.DeleteStaleRelease(destinationProject, destinationRelease, referenced))
+			deleteErr := g.DeleteStaleRelease(destinationProject, destinationRelease, referenced)
+			telemetry.RecordEntity(telemetry.EntityRelease, telemetry.OperationDelete, telemetry.OutcomeOf(deleteErr))
+			helpers.Report(deleteErr)
 		})
 	}
 
@@ -103,8 +106,13 @@ func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, d
 		zap.L().Debug("release already exists", zap.String("release", sourceRelease.TagName), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
 
 		existingLinks = existingRelease.Assets.Links
+
+		// The release itself is left as it is; only its assets are synchronized (and counted).
+		telemetry.RecordEntity(telemetry.EntityRelease, telemetry.OperationSync, telemetry.OutcomeSuccess)
 	} else {
 		err := g.MirrorRelease(destinationProject, sourceRelease)
+		telemetry.RecordEntity(telemetry.EntityRelease, telemetry.OperationCreate, telemetry.OutcomeOf(err))
+
 		if err != nil {
 			helpers.Report(fmt.Errorf("failed to create release %s in project %s: %w", sourceRelease.TagName, destinationProject.HTTPURLToRepo, err))
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -23,7 +24,8 @@ const (
 // mirrorProjectEntities mirrors a category of project entities (issues, releases,
 // ...) from a source project to a destination project. With createSequentially the
 // entities are created one at a time, in source order, instead of concurrently. Every failure is logged as
-// it happens via helpers.Report.
+// it happens via helpers.Report. entityName is also the telemetry entity
+// (telemetry.EntityIssue, telemetry.EntityRelease).
 func mirrorProjectEntities[T any](
 	entityName string,
 	sourceProject *gitlab.Project,
@@ -54,6 +56,8 @@ func mirrorProjectEntities[T any](
 
 	create := func(entity T, key string) {
 		createErr := createEntity(destinationProject, entity)
+		telemetry.RecordEntity(entityName, telemetry.OperationCreate, telemetry.OutcomeOf(createErr))
+
 		if createErr != nil {
 			helpers.Report(fmt.Errorf("failed to create %s %s in project %s: %w", entityName, key, destinationProject.HTTPURLToRepo, createErr))
 		}
@@ -63,6 +67,7 @@ func mirrorProjectEntities[T any](
 		entityKey := getKey(sourceEntity)
 		if _, exists := existingKeys[entityKey]; exists {
 			zap.L().Debug(entityName+" already exists", zap.String(entityName, entityKey), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
+			telemetry.RecordEntity(entityName, telemetry.OperationSkip, telemetry.OutcomeSuccess)
 
 			continue
 		}
@@ -73,13 +78,9 @@ func mirrorProjectEntities[T any](
 			continue
 		}
 
-		waitGroup.Add(1)
-
-		go func(entity T, key string) {
-			defer waitGroup.Done()
-
-			create(entity, key)
-		}(sourceEntity, entityKey)
+		waitGroup.Go(func() {
+			create(sourceEntity, entityKey)
+		})
 	}
 
 	waitGroup.Wait()

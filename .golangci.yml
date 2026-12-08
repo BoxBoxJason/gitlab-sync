@@ -92,6 +92,7 @@ linters:
             - github.com/spf13/cobra
             - github.com/spf13/pflag
             - gitlab.com/gitlab-org/api/client-go/v3
+            - go.opentelemetry.io/otel
             - go.uber.org/zap
     errcheck:
       # Report about not checking of errors in type assertions: `a := b.(MyStruct)`.

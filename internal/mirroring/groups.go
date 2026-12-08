@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -66,6 +67,8 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 		zap.L().Debug("Group not found, creating new group in GitLab Instance", zap.String("group", destinationGroupPath), zap.String(RoleKey, RoleDestination))
 
 		createdGroup, err := g.CreateGroupFromSource(sourceGroup, groupCreationOptions)
+		telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationCreate, telemetry.OutcomeOf(err))
+
 		if err != nil {
 			helpers.ReportBlocking(fmt.Errorf("failed to create group %s in destination GitLab instance: %w", destinationGroupPath, err))
 
@@ -81,6 +84,7 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 	}
 
 	zap.L().Debug("Group already exists, skipping creation", zap.String("group", destinationGroupPath))
+	telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationSkip, telemetry.OutcomeSuccess)
 
 	// Like for projects, ownership is reasserted on every run.
 	if helpers.Deref(groupCreationOptions.ClaimOwnership, false) {

@@ -2,10 +2,13 @@ package helpers
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
+	"net"
 	nethttp "net/http"
 	"strings"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
@@ -18,10 +21,72 @@ import (
 //
 //nolint:gochecknoinits // the protocols must be installed before any concurrent git operation
 func init() {
-	gitClient := http.NewClient(&nethttp.Client{Transport: &drainPushTransport{base: nethttp.DefaultTransport}})
+	gitClient := http.NewClient(&nethttp.Client{Transport: &drainPushTransport{base: newIdleTimeoutTransport(gitIdleTimeout)}})
 
 	client.InstallProtocol("http", gitClient)
 	client.InstallProtocol("https", gitClient)
+}
+
+// gitIdleTimeout is how long a git connection may go without sending or
+// receiving a byte before it is dropped. A clone or push of a big repository can
+// last for hours, so the whole transfer is not bounded, only its silences: a hung
+// server or a half-open connection would otherwise hold a git slot forever and,
+// with every slot taken, stop the mirroring of all the other repositories. GitLab
+// sends keep-alive packets while it prepares or processes a pack, so a healthy
+// transfer is never silent for that long.
+const gitIdleTimeout = 10 * time.Minute
+
+// gitDialTimeout bounds the connection to the git server.
+const gitDialTimeout = 30 * time.Second
+
+// newIdleTimeoutTransport returns a copy of the default transport whose
+// connections fail once idle for timeout (see idleTimeoutConn).
+func newIdleTimeoutTransport(timeout time.Duration) *nethttp.Transport {
+	defaultTransport, ok := nethttp.DefaultTransport.(*nethttp.Transport)
+	if !ok {
+		defaultTransport = &nethttp.Transport{Proxy: nethttp.ProxyFromEnvironment}
+	}
+
+	transport := defaultTransport.Clone()
+	dialer := &net.Dialer{Timeout: gitDialTimeout, KeepAlive: gitDialTimeout}
+
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dialer.DialContext(ctx, network, address)
+		if err != nil {
+			return nil, fmt.Errorf("dial %s: %w", address, err)
+		}
+
+		return &idleTimeoutConn{Conn: conn, timeout: timeout}, nil
+	}
+
+	return transport
+}
+
+// idleTimeoutConn fails the reads and writes of a connection that saw no
+// traffic for timeout. Any read or write pushes back both deadlines: the HTTP
+// transport keeps a read pending while it uploads a pack, and that read must not
+// time out as long as the upload makes progress.
+type idleTimeoutConn struct {
+	net.Conn
+
+	timeout time.Duration
+}
+
+func (c *idleTimeoutConn) Read(buffer []byte) (int, error) {
+	c.extendDeadline()
+
+	return c.Conn.Read(buffer) //nolint:wrapcheck // transparent wrapper, the error is the connection's own
+}
+
+func (c *idleTimeoutConn) Write(buffer []byte) (int, error) {
+	c.extendDeadline()
+
+	return c.Conn.Write(buffer) //nolint:wrapcheck // transparent wrapper, the error is the connection's own
+}
+
+func (c *idleTimeoutConn) extendDeadline() {
+	// Failing to set it only loses the bound, the transfer itself is unaffected.
+	_ = c.SetDeadline(time.Now().Add(c.timeout)) //nolint:errcheck // see above
 }
 
 // drainPushTransport only hands the answer of a push back once the server is

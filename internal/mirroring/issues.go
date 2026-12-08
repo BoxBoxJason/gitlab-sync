@@ -24,7 +24,11 @@ const (
 func (g *GitlabInstance) FetchProjectIssues(project *gitlab.Project) ([]*gitlab.Issue, error) {
 	zap.L().Debug("Fetching issues for project", zap.String("project", project.PathWithNamespace))
 
+	// Oldest first: issues are created sequentially in this order, so the
+	// destination keeps the source chronology (GitLab defaults to newest first).
 	fetchOpts := &gitlab.ListProjectIssuesOptions{
+		OrderBy: new("created_at"),
+		Sort:    new("asc"),
 		ListOptions: gitlab.ListOptions{
 			PerPage: issuesPerPage,
 			Page:    1,
@@ -41,7 +45,8 @@ func (g *GitlabInstance) FetchProjectIssues(project *gitlab.Project) ([]*gitlab.
 
 		issues = append(issues, fetchedIssues...)
 
-		if resp.CurrentPage >= resp.TotalPages {
+		// GitLab omits the total page count above 10,000 results: follow the next page instead.
+		if resp == nil || resp.NextPage == 0 {
 			break
 		}
 
@@ -133,5 +138,6 @@ func (g *GitlabInstance) MirrorIssues(sourceGitlab *GitlabInstance, sourceProjec
 		func(project *gitlab.Project, issue *gitlab.Issue) error {
 			return g.MirrorIssue(project, issue)
 		},
+		createSequentially,
 	)
 }

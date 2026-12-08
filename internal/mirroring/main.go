@@ -29,13 +29,18 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		sourceGitlabSize = InstanceSizeBig
 	}
 
+	apiSlots := sharedAPISlots(gitlabMirrorArgs.SourceGitlabURL, gitlabMirrorArgs.DestinationGitlabURL, gitlabMirrorArgs.APIConcurrency)
+
 	sourceGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
-		GitlabURL:    gitlabMirrorArgs.SourceGitlabURL,
-		GitlabToken:  gitlabMirrorArgs.SourceGitlabToken,
-		Role:         RoleSource,
-		MaxRetries:   gitlabMirrorArgs.Retry,
+		GitlabURL:      gitlabMirrorArgs.SourceGitlabURL,
+		GitlabToken:    gitlabMirrorArgs.SourceGitlabToken,
+		Role:           RoleSource,
+		MaxRetries:     gitlabMirrorArgs.Retry,
+		APIConcurrency: gitlabMirrorArgs.APIConcurrency,
+		// No GitConcurrency: the destination runs the clones and pushes, so it holds the git bound.
 		InstanceSize: sourceGitlabSize,
 		UserAgent:    gitlabMirrorArgs.UserAgent,
+		apiSlots:     apiSlots,
 	})
 	if err != nil {
 		return mirroringInstances{}, err
@@ -47,12 +52,15 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 	}
 
 	destinationGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
-		GitlabURL:    gitlabMirrorArgs.DestinationGitlabURL,
-		GitlabToken:  gitlabMirrorArgs.DestinationGitlabToken,
-		Role:         RoleDestination,
-		MaxRetries:   gitlabMirrorArgs.Retry,
-		InstanceSize: destinationGitlabSize,
-		UserAgent:    gitlabMirrorArgs.UserAgent,
+		GitlabURL:      gitlabMirrorArgs.DestinationGitlabURL,
+		GitlabToken:    gitlabMirrorArgs.DestinationGitlabToken,
+		Role:           RoleDestination,
+		MaxRetries:     gitlabMirrorArgs.Retry,
+		APIConcurrency: gitlabMirrorArgs.APIConcurrency,
+		GitConcurrency: gitlabMirrorArgs.GitConcurrency,
+		InstanceSize:   destinationGitlabSize,
+		UserAgent:      gitlabMirrorArgs.UserAgent,
+		apiSlots:       apiSlots,
 	})
 	if err != nil {
 		return mirroringInstances{}, err

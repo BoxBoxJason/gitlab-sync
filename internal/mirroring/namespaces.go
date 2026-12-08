@@ -9,6 +9,28 @@ import (
 	"go.uber.org/zap"
 )
 
+// GetParentNamespaceID retrieves the parent namespace ID for a given project or group path.
+// It checks if the parent path is already in the instance groups cache.
+//
+// If not, it returns an error indicating that the parent group was not found.
+func (g *GitlabInstance) GetParentNamespaceID(projectOrGroupPath string) (int64, error) {
+	parentGroupID := int64(-1)
+	parentPath := filepath.Dir(projectOrGroupPath)
+
+	var err error
+
+	if parentPath != "." && parentPath != "/" {
+		// Check if parent path is already in the instance groups cache
+		if parentGroup := g.GetGroup(parentPath); parentGroup != nil {
+			parentGroupID = parentGroup.ID
+		} else {
+			err = fmt.Errorf("parent group not found for path: %s", parentPath)
+		}
+	}
+
+	return parentGroupID, err
+}
+
 // EnsureParentNamespaceID returns the ID of the parent group of projectOrGroupPath,
 // creating every missing group along that path first (top-down).
 //

@@ -47,7 +47,7 @@ func TestGitCacheMirrorRepo(t *testing.T) {
 	sourceURL := fileScheme + sourceDir
 	destinationURL := fileScheme + destinationDir
 
-	if err = MirrorRepo(cache, sourceURL, destinationURL, nil, nil, MirrorPushOptions{}); err != nil {
+	if err = MirrorRepo(cache, sourceURL, destinationURL, nil, nil, MirrorPushOptions{}, nil); err != nil {
 		t.Fatalf("first MirrorRepo failed: %v", err)
 	}
 
@@ -79,7 +79,7 @@ func TestGitCacheMirrorRepo(t *testing.T) {
 	removeRef(t, sourceRepo, "refs/heads/feature")
 	setRef(t, sourceRepo, "refs/heads/other", head.Hash())
 
-	if err = MirrorRepo(cache, sourceURL, destinationURL, nil, nil, MirrorPushOptions{}); err != nil {
+	if err = MirrorRepo(cache, sourceURL, destinationURL, nil, nil, MirrorPushOptions{}, nil); err != nil {
 		t.Fatalf("second MirrorRepo failed: %v", err)
 	}
 
@@ -128,12 +128,62 @@ func TestGitCacheMirrorRepoRebuildsBrokenEntry(t *testing.T) {
 		t.Fatalf("failed to write the broken entry: %v", err)
 	}
 
-	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}); err != nil {
+	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, nil); err != nil {
 		t.Fatalf("MirrorRepo failed on a broken cache entry: %v", err)
 	}
 
 	if _, err = git.PlainOpen(entryPath); err != nil {
 		t.Errorf("the broken cache entry was not rebuilt: %v", err)
+	}
+}
+
+// TestGitCacheMirrorRepoTakesSlotAfterLock checks that a mirroring waiting for
+// the cache entry lock holds no transfer slot: the slot is only taken once the
+// mirroring holds the lock, and released when the mirroring is over.
+func TestGitCacheMirrorRepoTakesSlotAfterLock(t *testing.T) {
+	t.Parallel()
+
+	sourceDir := filepath.Join(t.TempDir(), "source.git")
+	seedBareRepo(t, sourceDir)
+
+	destinationDir := filepath.Join(t.TempDir(), "destination.git")
+	if _, err := git.PlainInit(destinationDir, true); err != nil {
+		t.Fatalf("failed to initialize the destination repository: %v", err)
+	}
+
+	cache, err := NewGitCache(t.TempDir(), 0)
+	if err != nil {
+		t.Fatalf("NewGitCache failed: %v", err)
+	}
+
+	sourceURL := fileScheme + sourceDir
+
+	entryPath, err := cache.repoPath(sourceURL)
+	if err != nil {
+		t.Fatalf("repoPath failed: %v", err)
+	}
+
+	acquired, released := false, false
+
+	// Nothing else locks the entry, so it is only locked when the slot is taken
+	// if the mirroring took the lock first.
+	acquireSlot := func() func() {
+		acquired = true
+
+		if releaseLock, locked := cache.tryLock(entryPath); locked {
+			releaseLock()
+			t.Error("the slot was taken before the cache entry was locked")
+		}
+
+		return func() { released = true }
+	}
+
+	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, acquireSlot); err != nil {
+		t.Fatalf("MirrorRepo failed: %v", err)
+	}
+
+	if !acquired || !released {
+		t.Errorf("slot acquired = %t, released = %t; want both", acquired, released)
 	}
 }
 

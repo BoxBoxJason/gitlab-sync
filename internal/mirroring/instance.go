@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -58,13 +57,15 @@ type GitlabInstance struct {
 	// assetTransfers bounds how many release asset files are transferred at once
 	// (see acquireAssetTransfer). A nil channel means no bound.
 	assetTransfers chan struct{}
-	Projects       map[string]*gitlab.Project
-	Groups         map[string]*gitlab.Group
-	Role           string
-	InstanceSize   string
-	UserID         int64
-	muProjects     sync.RWMutex
-	muGroups       sync.RWMutex
+	// gitSlots bounds how many repositories are cloned and pushed at once. A nil channel means no bound.
+	gitSlots     chan struct{}
+	Projects     map[string]*gitlab.Project
+	Groups       map[string]*gitlab.Group
+	Role         string
+	InstanceSize string
+	UserID       int64
+	muProjects   sync.RWMutex
+	muGroups     sync.RWMutex
 	// muEnsureGroups serializes the creation of missing parent groups (see EnsureParentNamespaceID).
 	muEnsureGroups      sync.Mutex
 	PullMirrorAvailable bool
@@ -72,6 +73,9 @@ type GitlabInstance struct {
 
 // GitlabInstanceOpts holds the options used to create a GitlabInstance.
 type GitlabInstanceOpts struct {
+	// apiSlots, when set, are the API request slots shared with another instance
+	// of the same server (see sharedAPISlots); its capacity replaces APIConcurrency.
+	apiSlots     chan struct{}
 	GitlabURL    string
 	GitlabToken  string
 	Role         string
@@ -79,6 +83,11 @@ type GitlabInstanceOpts struct {
 	// UserAgent is sent with every API and git request. Empty keeps the library defaults.
 	UserAgent  string
 	MaxRetries int
+	// APIConcurrency bounds the API requests in flight at once. Zero or less means no bound.
+	APIConcurrency int
+	// GitConcurrency bounds the git clones and pushes running at once. Zero or less means no bound.
+	// Only the destination instance needs it: it runs every clone and push (see MirrorProjectGit).
+	GitConcurrency int
 }
 
 // NewGitlabInstance creates a new GitlabInstance with the provided parameters
@@ -111,6 +120,8 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}
+
+	gitlabInstance.limitConcurrency(initArgs)
 
 	if initArgs.GitlabToken != "" {
 		// Get the current user ID
@@ -272,26 +283,4 @@ func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct
 	}()
 
 	waitGroup.Wait()
-}
-
-// GetParentNamespaceID retrieves the parent namespace ID for a given project or group path.
-// It checks if the parent path is already in the instance groups cache.
-//
-// If not, it returns an error indicating that the parent group was not found.
-func (g *GitlabInstance) GetParentNamespaceID(projectOrGroupPath string) (int64, error) {
-	parentGroupID := int64(-1)
-	parentPath := filepath.Dir(projectOrGroupPath)
-
-	var err error
-
-	if parentPath != "." && parentPath != "/" {
-		// Check if parent path is already in the instance groups cache
-		if parentGroup := g.GetGroup(parentPath); parentGroup != nil {
-			parentGroupID = parentGroup.ID
-		} else {
-			err = fmt.Errorf("parent group not found for path: %s", parentPath)
-		}
-	}
-
-	return parentGroupID, err
 }

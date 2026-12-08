@@ -6,6 +6,7 @@ import (
 	nethttp "net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -188,8 +189,16 @@ func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.
 		Options:    pushOptions.gitOptions(),
 	}
 
+	start := time.Now()
+
 	err = remote.Push(pushOpts)
-	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
+	if errors.Is(err, git.NoErrAlreadyUpToDate) {
+		err = nil
+	}
+
+	notifyGitPush(time.Since(start), err)
+
+	if err != nil {
 		return fmt.Errorf("failed to push to destination repository: %w", err)
 	}
 

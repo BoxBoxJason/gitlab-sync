@@ -1,9 +1,12 @@
 package mirroring
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 
@@ -167,8 +170,12 @@ type ReleasesMirroringOptions struct {
 	// deleted tag with it: without this snapshot, the files of such a release would
 	// be left behind in the destination package registry. Nil when unknown.
 	DestinationReleasesBeforeGit []*gitlab.Release
-	// MirrorAssets keeps the destination releases in sync (see mirrorReleasesWithAssets).
+	// MirrorAssets keeps the destination releases in sync (see mirrorReleasesInSync).
 	MirrorAssets bool
+	// KeepLatest limits the mirrored releases to the N most recent ones (see
+	// selectLatestReleases), and deletes the other destination releases along with
+	// their copied files. 0 keeps all the releases.
+	KeepLatest int
 }
 
 // MirrorReleases mirrors releases from the source project to the destination project.
@@ -179,8 +186,8 @@ type ReleasesMirroringOptions struct {
 // no longer exist on the source are deleted.
 // The function handles the API calls concurrently using goroutines.
 func (g *GitlabInstance) MirrorReleases(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, options ReleasesMirroringOptions) {
-	if options.MirrorAssets {
-		g.mirrorReleasesWithAssets(sourceGitlab, sourceProject, destinationProject, options.DestinationReleasesBeforeGit)
+	if options.MirrorAssets || options.KeepLatest > 0 {
+		g.mirrorReleasesInSync(sourceGitlab, sourceProject, destinationProject, options)
 
 		return
 	}
@@ -199,6 +206,56 @@ func (g *GitlabInstance) MirrorReleases(sourceGitlab *GitlabInstance, sourceProj
 		},
 		createConcurrently,
 	)
+}
+
+// releaseWindow is the result of selectLatestReleases.
+type releaseWindow struct {
+	// Kept are the releases to mirror.
+	Kept []*gitlab.Release
+	// Skipped are the releases left out because they are too old.
+	Skipped []*gitlab.Release
+}
+
+// selectLatestReleases splits releases into the keepLatest most recent ones (newest
+// first) and the others (newest first too). Releases are ordered by released_at, then
+// created_at, then tag name, all descending, so the choice is deterministic. A release
+// without a date is the oldest. A keepLatest of 0 or less keeps every release, in the
+// order they were given. Nil releases are dropped.
+func selectLatestReleases(releases []*gitlab.Release, keepLatest int) releaseWindow {
+	kept := make([]*gitlab.Release, 0, len(releases))
+
+	for _, release := range releases {
+		if release != nil {
+			kept = append(kept, release)
+		}
+	}
+
+	if keepLatest <= 0 {
+		return releaseWindow{Kept: kept}
+	}
+
+	slices.SortFunc(kept, func(a, b *gitlab.Release) int {
+		return cmp.Or(
+			timeOrZero(b.ReleasedAt).Compare(timeOrZero(a.ReleasedAt)),
+			timeOrZero(b.CreatedAt).Compare(timeOrZero(a.CreatedAt)),
+			cmp.Compare(b.TagName, a.TagName),
+		)
+	})
+
+	if len(kept) <= keepLatest {
+		return releaseWindow{Kept: kept}
+	}
+
+	return releaseWindow{Kept: kept[:keepLatest], Skipped: kept[keepLatest:]}
+}
+
+// timeOrZero dereferences a release date, the zero time standing for a missing one.
+func timeOrZero(value *time.Time) time.Time {
+	if value == nil {
+		return time.Time{}
+	}
+
+	return *value
 }
 
 // releasesByTag indexes releases by tag name, skipping nil ones.

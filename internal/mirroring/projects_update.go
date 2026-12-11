@@ -94,6 +94,7 @@ func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabIns
 func (g *GitlabInstance) releasesMirroringOptions(destinationProject *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) ReleasesMirroringOptions {
 	options := ReleasesMirroringOptions{
 		MirrorAssets: helpers.Deref(copyOptions.MirrorReleases, false) && helpers.Deref(copyOptions.MirrorReleaseAssets, false),
+		KeepLatest:   max(helpers.Deref(copyOptions.MirrorReleasesKeepLatest, 0), 0),
 	}
 	if !options.MirrorAssets {
 		return options

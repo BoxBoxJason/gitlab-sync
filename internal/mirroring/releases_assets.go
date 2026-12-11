@@ -11,15 +11,19 @@ import (
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
-// mirrorReleasesWithAssets keeps the destination releases in sync with the source
+// mirrorReleasesInSync keeps the destination releases in sync with the source
 // releases: missing releases are created, the asset links of every source release
-// are mirrored (whether the release was just created or already existed), and the
-// destination releases the source project does not have are deleted.
-// releasesBeforeGit are the destination releases before the git mirroring ran (see
-// ReleasesMirroringOptions): the ones it made disappear are cleaned up like the others.
+// are mirrored when options.MirrorAssets is set (whether the release was just created
+// or already existed), and the destination releases the source project does not have
+// are deleted. With options.KeepLatest, only the latest source releases count: the
+// destination releases outside of them are deleted like the ones the source lacks.
+// options.DestinationReleasesBeforeGit are the destination releases before the git
+// mirroring ran: the ones it made disappear are cleaned up like the others.
 // Every failure is logged as it happens via helpers.Report.
-func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, releasesBeforeGit []*gitlab.Release) {
-	zap.L().Info("Starting release mirroring (with assets)", zap.String(RoleSource, sourceProject.HTTPURLToRepo), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
+func (g *GitlabInstance) mirrorReleasesInSync(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, options ReleasesMirroringOptions) {
+	releasesBeforeGit := options.DestinationReleasesBeforeGit
+
+	zap.L().Info("Starting release mirroring (in sync)", zap.String(RoleSource, sourceProject.HTTPURLToRepo), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
 
 	destinationReleases, err := g.FetchProjectReleases(destinationProject)
 	if err != nil {
@@ -35,18 +39,24 @@ func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, 
 		return
 	}
 
+	// Only the releases that are kept count from here on.
+	sourceReleases = keepLatestReleases(sourceReleases, options.KeepLatest, sourceProject)
+
 	existingReleases := releasesByTag(destinationReleases)
 	sourceReleasesByTag := releasesByTag(sourceReleases)
 
-	// Computed over every release, so that deleting a stale link of one release never
-	// deletes a package file another release still links to.
+	// Computed over every kept release, so that deleting a stale link of one release
+	// never deletes a package file another kept release still links to.
 	referenced := referencedPackageFiles(instanceRootURL(sourceGitlab.Gitlab), sourceReleases)
 
 	var waitGroup sync.WaitGroup
 
 	for tagName, sourceRelease := range sourceReleasesByTag {
 		waitGroup.Go(func() {
-			g.mirrorReleaseWithAssets(sourceGitlab, destinationProject, sourceRelease, existingReleases[tagName], referenced)
+			existingLinks, present := g.ensureRelease(destinationProject, sourceRelease, existingReleases[tagName])
+			if present && options.MirrorAssets {
+				g.MirrorReleaseAssets(sourceGitlab, destinationProject, sourceRelease, existingLinks, referenced)
+			}
 		})
 	}
 
@@ -74,7 +84,19 @@ func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, 
 
 	waitGroup.Wait()
 
-	zap.L().Info("release mirroring (with assets) completed", zap.String(RoleSource, sourceProject.HTTPURLToRepo), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
+	zap.L().Info("release mirroring (in sync) completed", zap.String(RoleSource, sourceProject.HTTPURLToRepo), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
+}
+
+// keepLatestReleases returns the keepLatest latest releases (all of them when it is 0),
+// logging the ones that are left out.
+func keepLatestReleases(releases []*gitlab.Release, keepLatest int, sourceProject *gitlab.Project) []*gitlab.Release {
+	window := selectLatestReleases(releases, keepLatest)
+
+	for _, skipped := range window.Skipped {
+		zap.L().Info("Skipping a release that is not among the latest ones", zap.String("release", skipped.TagName), zap.Int("keep_latest", keepLatest), zap.String(RoleSource, sourceProject.HTTPURLToRepo))
+	}
+
+	return window.Kept
 }
 
 // vanishedReleases returns the releases of releasesBeforeGit (see
@@ -97,9 +119,10 @@ func vanishedReleases(sourceReleases, existingReleases map[string]*gitlab.Releas
 	return vanished
 }
 
-// mirrorReleaseWithAssets creates sourceRelease in the destination project when
-// existingRelease (its destination counterpart) is nil, then mirrors its asset links.
-func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release, referenced map[genericPackageFile]struct{}) {
+// ensureRelease creates sourceRelease in the destination project when existingRelease
+// (its destination counterpart) is nil. It returns the links the destination release
+// already has, and whether the release is there (false when its creation failed).
+func (g *GitlabInstance) ensureRelease(destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release) ([]*gitlab.ReleaseLink, bool) {
 	var existingLinks []*gitlab.ReleaseLink
 
 	if existingRelease != nil {
@@ -116,9 +139,9 @@ func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, d
 		if err != nil {
 			helpers.Report(fmt.Errorf("failed to create release %s in project %s: %w", sourceRelease.TagName, destinationProject.HTTPURLToRepo, err))
 
-			return
+			return nil, false
 		}
 	}
 
-	g.MirrorReleaseAssets(sourceGitlab, destinationProject, sourceRelease, existingLinks, referenced)
+	return existingLinks, true
 }

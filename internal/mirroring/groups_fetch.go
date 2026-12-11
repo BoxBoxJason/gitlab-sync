@@ -65,14 +65,15 @@ func (g *GitlabInstance) StoreGroup(group *gitlab.Group, parentGroupPath string,
 
 		// Add the group to the mirror mapping
 		mirrorMapping.AddGroup(group.FullPath, &mirrorcfg.MirroringOptions{
-			DestinationPath:     filepath.Join(groupCreationOptions.DestinationPath, relativePath),
-			CICDCatalog:         groupCreationOptions.CICDCatalog,
-			MirrorIssues:        groupCreationOptions.MirrorIssues,
-			MirrorTriggerBuilds: groupCreationOptions.MirrorTriggerBuilds,
-			Visibility:          groupCreationOptions.Visibility,
-			MirrorReleases:      groupCreationOptions.MirrorReleases,
-			MirrorReleaseAssets: groupCreationOptions.MirrorReleaseAssets,
-			ClaimOwnership:      groupCreationOptions.ClaimOwnership,
+			DestinationPath:          filepath.Join(groupCreationOptions.DestinationPath, relativePath),
+			CICDCatalog:              groupCreationOptions.CICDCatalog,
+			MirrorIssues:             groupCreationOptions.MirrorIssues,
+			MirrorTriggerBuilds:      groupCreationOptions.MirrorTriggerBuilds,
+			Visibility:               groupCreationOptions.Visibility,
+			MirrorReleases:           groupCreationOptions.MirrorReleases,
+			MirrorReleaseAssets:      groupCreationOptions.MirrorReleaseAssets,
+			MirrorReleasesKeepLatest: groupCreationOptions.MirrorReleasesKeepLatest,
+			ClaimOwnership:           groupCreationOptions.ClaimOwnership,
 		})
 	}
 }

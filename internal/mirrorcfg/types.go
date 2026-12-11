@@ -60,15 +60,19 @@ type ParserArgs struct {
 // - issues: whether to mirror the issues.
 // - mirror_release_assets: whether to mirror the release asset links (and the files
 // they point to on the source instance). Only used when mirror_releases is enabled.
+// - mirror_releases_keep_latest: only mirror the N most recent releases of each project
+// and delete the other destination releases (0 or unset keeps all). Only used when
+// mirror_releases is enabled.
 type MirroringOptions struct {
-	CICDCatalog         *bool   `json:"ci_cd_catalog"`
-	MirrorIssues        *bool   `json:"mirror_issues"`
-	MirrorTriggerBuilds *bool   `json:"mirror_trigger_builds"`
-	Visibility          *string `json:"visibility"`
-	MirrorReleases      *bool   `json:"mirror_releases"`
-	MirrorReleaseAssets *bool   `json:"mirror_release_assets"`
-	ClaimOwnership      *bool   `json:"claim_ownership"`
-	DestinationPath     string  `json:"destination_path"`
+	CICDCatalog              *bool   `json:"ci_cd_catalog"`
+	MirrorIssues             *bool   `json:"mirror_issues"`
+	MirrorTriggerBuilds      *bool   `json:"mirror_trigger_builds"`
+	Visibility               *string `json:"visibility"`
+	MirrorReleases           *bool   `json:"mirror_releases"`
+	MirrorReleaseAssets      *bool   `json:"mirror_release_assets"`
+	MirrorReleasesKeepLatest *int    `json:"mirror_releases_keep_latest"`
+	ClaimOwnership           *bool   `json:"claim_ownership"`
+	DestinationPath          string  `json:"destination_path"`
 }
 
 // TriggerBuilds reports whether mirroring must run CI on the destination

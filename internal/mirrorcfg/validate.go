@@ -161,9 +161,33 @@ func checkEntries(entries map[string]*MirroringOptions, entityType string) int {
 
 			options.Visibility = new(string(gitlab.PublicVisibility))
 		}
+
+		problems += checkReleasesKeepLatest(options, source, entityType)
 	}
 
 	return problems
+}
+
+// checkReleasesKeepLatest validates mirror_releases_keep_latest: it must not be
+// negative, and it is ignored (with a warning) unless mirror_releases is enabled.
+// It returns the number of problems found.
+func checkReleasesKeepLatest(options *MirroringOptions, source, entityType string) int {
+	if options.MirrorReleasesKeepLatest == nil {
+		return 0
+	}
+
+	keepLatest := *options.MirrorReleasesKeepLatest
+	if keepLatest < 0 {
+		reportMappingProblem(fmt.Sprintf("invalid %s mirror_releases_keep_latest (must not be negative): %d (%s)", entityType, keepLatest, source))
+
+		return 1
+	}
+
+	if keepLatest > 0 && !helpers.Deref(options.MirrorReleases, false) {
+		zap.L().Warn("mirror_releases_keep_latest is ignored unless mirror_releases is enabled", zap.String(entityType, source))
+	}
+
+	return 0
 }
 
 // checkVisibility checks if the visibility string is valid

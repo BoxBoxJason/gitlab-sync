@@ -236,3 +236,43 @@ func TestCheckSetsDefaultVisibilityWhenOptionalFieldsOmitted(t *testing.T) {
 		t.Errorf("expected default group visibility %q, got %q", string(gitlab.PublicVisibility), got)
 	}
 }
+
+func TestCheckReleasesKeepLatest(t *testing.T) { //nolint:paralleltest // replaces the process-wide zap logger
+	tests := []struct {
+		options      *MirroringOptions
+		name         string
+		wantProblems int
+		wantWarnings int
+	}{
+		{name: "Unset", options: &MirroringOptions{DestinationPath: fakeValidProject}},
+		{name: "Zero keeps all", options: &MirroringOptions{DestinationPath: fakeValidProject, MirrorReleases: new(true), MirrorReleasesKeepLatest: new(0)}},
+		{name: "Positive", options: &MirroringOptions{DestinationPath: fakeValidProject, MirrorReleases: new(true), MirrorReleasesKeepLatest: new(3)}},
+		{name: "Negative is rejected", options: &MirroringOptions{DestinationPath: fakeValidProject, MirrorReleases: new(true), MirrorReleasesKeepLatest: new(-1)}, wantProblems: 1},
+		{name: "Without mirror_releases warns", options: &MirroringOptions{DestinationPath: fakeValidProject, MirrorReleasesKeepLatest: new(3)}, wantWarnings: 1},
+		{name: "Zero without mirror_releases is silent", options: &MirroringOptions{DestinationPath: fakeValidProject, MirrorReleasesKeepLatest: new(0)}},
+	}
+
+	for _, tt := range tests { //nolint:paralleltest // replaces the process-wide zap logger
+		t.Run(tt.name, func(t *testing.T) {
+			core, recorded := observer.New(zapcore.WarnLevel)
+			restore := zap.ReplaceGlobals(zap.New(core))
+			defer restore()
+
+			mapping := &MirrorMapping{Projects: map[string]*MirroringOptions{fakeValidProject: tt.options}, Groups: map[string]*MirroringOptions{}}
+
+			if problems := mapping.check(); problems != tt.wantProblems {
+				t.Errorf("check() problems = %d, want %d", problems, tt.wantProblems)
+			}
+
+			warnings := 0
+			for _, entry := range recorded.All() {
+				if entry.Level == zapcore.WarnLevel {
+					warnings++
+				}
+			}
+			if warnings != tt.wantWarnings {
+				t.Errorf("warnings = %d, want %d", warnings, tt.wantWarnings)
+			}
+		})
+	}
+}

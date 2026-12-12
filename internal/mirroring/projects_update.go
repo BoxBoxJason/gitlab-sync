@@ -149,7 +149,8 @@ func syncStandardProjectAttributes(sourceProject, destinationProject *gitlab.Pro
 		mismatch = true
 	}
 
-	if sourceProject.DefaultBranch != destinationProject.DefaultBranch {
+	// An empty source repository has no default branch to align with.
+	if sourceProject.DefaultBranch != "" && sourceProject.DefaultBranch != destinationProject.DefaultBranch {
 		gitlabEditOptions.DefaultBranch = &sourceProject.DefaultBranch
 		mismatch = true
 	}

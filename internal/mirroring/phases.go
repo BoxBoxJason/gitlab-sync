@@ -24,6 +24,7 @@ func runMirroringPhases(instances mirroringInstances, gitlabMirrorArgs *mirrorcf
 	})
 
 	telemetry.RunPhase(telemetry.PhaseProjects, func() {
+		prefetchEntityKeys(source, destination, gitlabMirrorArgs.MirrorMapping)
 		destination.CreateProjects(source, gitlabMirrorArgs.MirrorMapping)
 	})
 }

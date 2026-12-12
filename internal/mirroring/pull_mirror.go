@@ -24,5 +24,11 @@ func (g *GitlabInstance) IsPullMirrorAvailable(args *mirrorcfg.ParserArgs) (bool
 		}
 	}
 
+	// A licensed destination can hold pull mirrors, even when it is driven without
+	// them (--destination-force-freemium turns the leftover ones off): their
+	// settings have to be read along with the projects. So they are when the
+	// license could not be checked.
+	g.discovery.pullMirrorDetails = isPremium || args.ForcePremium || err != nil
+
 	return !args.ForceNonPremium && (thresholdOk && (isPremium || args.ForcePremium)), nil
 }

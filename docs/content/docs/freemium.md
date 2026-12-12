@@ -42,6 +42,21 @@ The native engine runs `git` isolated from the machine:
 
 The published image ships `git`, so it uses the native engine.
 
+## Server-side imports of new projects
+
+By default, the repository of a new project is cloned by gitlab-sync and pushed to the destination: every byte crosses the machine running gitlab-sync twice. With `--import-new-repositories` (`GITLAB_SYNC_IMPORT_NEW_REPOSITORIES=true`), the destination creates the project by [importing the repository by URL](https://docs.gitlab.com/user/project/import/repo_by_url/) straight from the source instead. That pays off when the two instances are closer to each other than to gitlab-sync, for example two instances in the same data center mirrored from a CI runner elsewhere. It also brings the Git LFS objects of the repository along, which a push does not.
+
+gitlab-sync waits for each import, up to 30 minutes, then carries on as usual: the next runs compare and push the changes like for any other project.
+
+- **The source token is handed to the destination.** It is part of the import URL. GitLab keeps it, encrypted, while the import runs and deletes it when the import finishes or fails, but an administrator of the destination could read it in the meantime. Only use this option when the destination is trusted with read access to the source.
+- The destination must have the *Repository by URL* import source enabled (*Admin area > Settings > General > Import and export settings*), and must reach the source. If the source is on its local network, *Allow requests to the local network from webhooks and integrations* must be on too.
+- When the destination refuses the import (import source disabled, source unreachable or blocked, invalid token), the project is created empty and its repository is copied by gitlab-sync, as without the option.
+- When an import fails after it started, gitlab-sync deletes the project it just created and creates it again without import. Deleting it first marks it for deletion, which frees its path, then removes it for good. If the permanent removal is refused, the marked project stays in the destination trash until the end of its retention period.
+- An import still running after 30 minutes is left alone, and reported. The runs that follow leave the repository alone as long as the import runs.
+- Empty source repositories are never imported: there is nothing to import.
+
+Only the creation of a project uses an import. Pull mirroring does the same on every run, but it requires GitLab Premium. Push mirrors on the source would need the destination credentials stored on the source, and a source token with Maintainer access. Neither is done.
+
 ## Caching the cloned repositories
 
 Without a cache, every run that has something to copy downloads the full history of the

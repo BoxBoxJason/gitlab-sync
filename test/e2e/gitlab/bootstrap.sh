@@ -22,6 +22,12 @@ curl -fsS -o /dev/null -X PUT -H "PRIVATE-TOKEN: ${token}" "${GITLAB_URL:-http:/
   -d version_check_enabled=false -d usage_ping_enabled=false -d gravatar_enabled=false \
   -d signup_enabled=false -d auto_devops_enabled=false -d prometheus_metrics_enabled=false
 
+# Repository imports by URL from the instance itself (--import-new-repositories):
+# set here rather than by the scenario because the background jobs running the
+# imports read the settings through a cache that lags behind by up to a minute
+curl -fsS -o /dev/null -X PUT -H "PRIVATE-TOKEN: ${token}" "${GITLAB_URL:-http://localhost:8181}/api/v4/application/settings" \
+  -d allow_local_requests_from_web_hooks_and_services=true -d 'import_sources[]=git'
+
 # No notification emails: nobody reads them and each one is a background job
 curl -fsS -o /dev/null -X PUT -H "PRIVATE-TOKEN: ${token}" "${GITLAB_URL:-http://localhost:8181}/api/v4/notification_settings" \
   -d level=disabled

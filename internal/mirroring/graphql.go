@@ -59,19 +59,21 @@ type graphQLPageInfo struct {
 // graphQLProject is a project as the GraphQL API describes it, with the fields
 // the mirroring reads.
 type graphQLProject struct {
-	Description       *string            `json:"description"`
-	AvatarURL         *string            `json:"avatarUrl"`
-	Repository        *graphQLRepository `json:"repository"`
-	ID                string             `json:"id"`
-	FullPath          string             `json:"fullPath"`
-	Name              string             `json:"name"`
-	Path              string             `json:"path"`
-	Visibility        string             `json:"visibility"`
-	HTTPURLToRepo     string             `json:"httpUrlToRepo"`
-	WebURL            string             `json:"webUrl"`
-	Topics            []string           `json:"topics"`
-	Archived          bool               `json:"archived"`
-	IsCatalogResource bool               `json:"isCatalogResource"`
+	Description   *string            `json:"description"`
+	AvatarURL     *string            `json:"avatarUrl"`
+	Repository    *graphQLRepository `json:"repository"`
+	ID            string             `json:"id"`
+	FullPath      string             `json:"fullPath"`
+	Name          string             `json:"name"`
+	Path          string             `json:"path"`
+	Visibility    string             `json:"visibility"`
+	HTTPURLToRepo string             `json:"httpUrlToRepo"`
+	WebURL        string             `json:"webUrl"`
+	// ImportStatus is "none" for a project that was never imported.
+	ImportStatus      string   `json:"importStatus"`
+	Topics            []string `json:"topics"`
+	Archived          bool     `json:"archived"`
+	IsCatalogResource bool     `json:"isCatalogResource"`
 }
 
 // graphQLRepository is the repository of a graphQLProject. RootRef, its default
@@ -82,7 +84,7 @@ type graphQLRepository struct {
 
 // graphQLProjectFields selects the fields of graphQLProject.
 const graphQLProjectFields = `fragment projectFields on Project {
-  id fullPath name path description topics visibility avatarUrl httpUrlToRepo webUrl archived isCatalogResource
+  id fullPath name path description topics visibility avatarUrl httpUrlToRepo webUrl archived isCatalogResource importStatus
   repository { rootRef }
 }`
 
@@ -146,6 +148,7 @@ func (p *graphQLProject) restProject() (*gitlab.Project, error) {
 		WebURL:             p.WebURL,
 		Archived:           p.Archived,
 		CICDCatalogEnabled: p.IsCatalogResource,
+		ImportStatus:       p.ImportStatus,
 	}
 
 	if project.Topics == nil {

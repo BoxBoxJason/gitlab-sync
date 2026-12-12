@@ -60,6 +60,11 @@ type MirrorPushOptions struct {
 	// SkipPipelines asks the destination GitLab not to run CI/CD (pipelines and
 	// CI integrations) for the branches and tags the push updates.
 	SkipPipelines bool
+	// KeepStaleRefs leaves in place the destination branches and tags the source
+	// does not hold, instead of deleting them. The refs the source holds are still
+	// force-pushed, so a destination branch sharing its name with a source branch
+	// is overwritten either way.
+	KeepStaleRefs bool
 }
 
 // skipPipelinesGitOptions are the push options of a push that must not run CI.
@@ -103,7 +108,8 @@ func cleanupTempDir(path string) {
 
 // MirrorRepo clones the source remote as a bare repo and force-pushes all refs
 // (branches, tags and any other namespace GitLab accepts, see pushableRefSpecs) to
-// the destination, deleting the destination branches and tags the source no longer has.
+// the destination, deleting the destination branches and tags the source no longer has
+// (unless pushOptions.KeepStaleRefs is set).
 //
 // When cache is nil the clone lands in a temporary directory that is removed
 // before returning, so every run downloads the whole history again. With a cache
@@ -112,7 +118,8 @@ func cleanupTempDir(path string) {
 // source without re-downloading what it already holds.
 //
 // pushOptions tunes the push itself: with SkipPipelines, the destination GitLab
-// is asked not to run CI for the branches and tags the mirroring updates.
+// is asked not to run CI for the branches and tags the mirroring updates; with
+// KeepStaleRefs, the destination branches and tags the source does not hold are kept.
 //
 // acquireSlot, when not nil, bounds the transfers running at once: it is called
 // right before the clone or fetch, once the cache entry is locked, and the
@@ -164,10 +171,11 @@ func cloneBareMirror(path, sourceURL string, pullAuth transport.AuthMethod) (*gi
 	return repo, nil
 }
 
-// pushMirror force-pushes every ref of repo to destinationURL and deletes the
-// destination branches and tags that are not held locally, so the destination
-// ends up an exact copy of what was cloned or fetched. pushOptions decides the
-// push options it carries (see MirrorPushOptions.gitOptions).
+// pushMirror force-pushes every ref of repo to destinationURL and, unless
+// pushOptions.KeepStaleRefs is set, deletes the destination branches and tags
+// that are not held locally, so the destination ends up an exact copy of what
+// was cloned or fetched. pushOptions also decides the push options it carries
+// (see MirrorPushOptions.gitOptions).
 func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
 	zap.L().Debug("Pushing to destination repository", zap.String("destinationURL", destinationURL))
 
@@ -176,7 +184,7 @@ func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.
 		URLs: []string{destinationURL},
 	})
 
-	refSpecs, err := mirrorPushRefSpecs(repo, remote, pushAuth)
+	refSpecs, err := pushOptions.refSpecs(repo, remote, pushAuth)
 	if err != nil {
 		return err
 	}

@@ -63,10 +63,14 @@ func (g *GitlabInstance) MirrorProjectGit(sourceGitlabInstance *GitlabInstance, 
 // Like a pull mirror with mirror_trigger_builds off, the push must not run CI on
 // the destination for the branches and tags it updates, unless the option is
 // explicitly enabled. Missing options count as disabled.
+//
+// The destination branches and tags the source does not hold are deleted unless
+// prune_destination_refs is explicitly disabled.
 func mirrorPushOptions(mirrorOptions *mirrorcfg.MirroringOptions) helpers.MirrorPushOptions {
-	triggerBuilds := mirrorOptions != nil && mirrorOptions.TriggerBuilds()
-
-	return helpers.MirrorPushOptions{SkipPipelines: !triggerBuilds}
+	return helpers.MirrorPushOptions{
+		SkipPipelines: !mirrorOptions.TriggerBuilds(),
+		KeepStaleRefs: !mirrorOptions.PruneStaleRefs(),
+	}
 }
 
 // DisableProjectMirrorPull turns off pull mirroring on a destination project.

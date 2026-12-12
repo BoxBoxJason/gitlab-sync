@@ -66,6 +66,25 @@ func (s *steps) tag(role, name, tag, branch string) error {
 	return nil
 }
 
+// branch creates a branch without committing, which works on a project whose
+// branches the scenario did not create itself (a destination filled by a run).
+func (s *steps) branch(role, name, branch, ref string) error {
+	fullPath := s.w.fullPath(role, name)
+
+	_, _, err := s.w.env.client.Branches.CreateBranch(fullPath, &gitlab.CreateBranchOptions{Branch: &branch, Ref: &ref})
+	if err != nil {
+		return fmt.Errorf("create the branch %s of %s: %w", branch, fullPath, err)
+	}
+
+	// On a project whose branches are tracked (see addFile), a later commit to this
+	// branch must not be mistaken for the creation of a new one.
+	if known := s.w.branches[fullPath]; len(known) > 0 && !slices.Contains(known, branch) {
+		s.w.branches[fullPath] = append(known, branch)
+	}
+
+	return nil
+}
+
 func (s *steps) issue(role, name, state, title string) error {
 	fullPath := s.w.fullPath(role, name)
 	description := "description of " + title

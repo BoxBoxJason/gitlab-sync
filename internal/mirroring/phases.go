@@ -1,6 +1,8 @@
 package mirroring
 
 import (
+	"sync"
+
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 )
@@ -20,11 +22,16 @@ func runMirroringPhases(instances mirroringInstances, gitlabMirrorArgs *mirrorcf
 	}
 
 	telemetry.RunPhase(telemetry.PhaseGroups, func() {
+		var waitGroup sync.WaitGroup
+
+		waitGroup.Go(func() { destination.prefetchGroupOwnership(gitlabMirrorArgs.MirrorMapping) })
+		waitGroup.Go(func() { prefetchProjects(source, destination, gitlabMirrorArgs.MirrorMapping) })
+		waitGroup.Wait()
+
 		destination.CreateGroups(source, gitlabMirrorArgs.MirrorMapping)
 	})
 
 	telemetry.RunPhase(telemetry.PhaseProjects, func() {
-		prefetchEntityKeys(source, destination, gitlabMirrorArgs.MirrorMapping)
 		destination.CreateProjects(source, gitlabMirrorArgs.MirrorMapping)
 	})
 }

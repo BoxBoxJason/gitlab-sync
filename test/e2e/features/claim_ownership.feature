@@ -1,7 +1,8 @@
 Feature: claim_ownership
   The user of the destination token can become an owner of what is mirrored.
   GitLab only lets a user reconfigure the mirror of a project it is a
-  maintainer of, so this is reasserted on every run.
+  maintainer of, so this is reasserted on every run: the membership is written
+  whenever the user is not a direct owner.
 
   Background:
     Given the destination has the group "mirror"
@@ -35,12 +36,26 @@ Feature: claim_ownership
       | , "claim_ownership": false   |
 
   @observed
-  Scenario: ownership is reasserted on every run
+  Scenario: ownership is not written again while the user holds it
     Given the mirror mapping:
       """
       {"projects": {"{source}/team/app": {"destination_path": "{destination}/mirror/app", "claim_ownership": true}}}
       """
     When I run gitlab-sync
+    And I run gitlab-sync
+    Then the exit code is 0
+    And the destination received no PUT request on "/api/v4/projects/*/members/*"
+    And the destination received no POST request on "/api/v4/projects/*/members"
+    And the authenticated user is an owner of the destination project "mirror/app"
+
+  @observed
+  Scenario: ownership is reasserted on the next run once lost
+    Given the mirror mapping:
+      """
+      {"projects": {"{source}/team/app": {"destination_path": "{destination}/mirror/app", "claim_ownership": true}}}
+      """
+    When I run gitlab-sync
+    And the authenticated user is demoted to developer of the destination project "mirror/app"
     And I run gitlab-sync
     Then the exit code is 0
     And the destination received 1 PUT request on "/api/v4/projects/*/members/*"

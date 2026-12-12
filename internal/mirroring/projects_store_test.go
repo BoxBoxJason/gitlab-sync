@@ -1,6 +1,7 @@
 package mirroring
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
@@ -231,11 +232,20 @@ func TestStoreInheritsPruneDestinationRefs(t *testing.T) {
 		}
 
 		if groupOptions.PruneDestinationRefs != prune {
-			t.Errorf("subgroup prune_destination_refs = %v; want %v", groupOptions.PruneDestinationRefs, prune)
+			t.Errorf("subgroup prune_destination_refs = %s; want %s", describeBool(groupOptions.PruneDestinationRefs), describeBool(prune))
 		}
 
 		if projectOptions.PruneDestinationRefs != prune {
-			t.Errorf("project prune_destination_refs = %v; want %v", projectOptions.PruneDestinationRefs, prune)
+			t.Errorf("project prune_destination_refs = %s; want %s", describeBool(projectOptions.PruneDestinationRefs), describeBool(prune))
 		}
 	}
+}
+
+// describeBool prints an optional boolean option: its value, or "unset".
+func describeBool(value *bool) string {
+	if value == nil {
+		return "unset"
+	}
+
+	return strconv.FormatBool(*value)
 }

@@ -76,6 +76,12 @@ func (s *steps) branch(role, name, branch, ref string) error {
 		return fmt.Errorf("create the branch %s of %s: %w", branch, fullPath, err)
 	}
 
+	// On a project whose branches are tracked (see addFile), a later commit to this
+	// branch must not be mistaken for the creation of a new one.
+	if known := s.w.branches[fullPath]; len(known) > 0 && !slices.Contains(known, branch) {
+		s.w.branches[fullPath] = append(known, branch)
+	}
+
 	return nil
 }
 

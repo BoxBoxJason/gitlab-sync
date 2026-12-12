@@ -181,6 +181,8 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 		return
 	}
 
+	destinationGitlabInstance.repositoryImport = newRepositoryImport(sourceGitlabInstance, destinationGitlabInstance, gitlabMirrorArgs)
+
 	// Done before the (long) initial fetch so an unusable cache directory is
 	// reported straight away. A dry run writes nothing, so it needs no cache.
 	if !gitlabMirrorArgs.DryRun {

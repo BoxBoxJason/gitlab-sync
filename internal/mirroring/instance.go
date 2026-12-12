@@ -62,15 +62,18 @@ type GitlabInstance struct {
 	// ones having their refs compared. A nil channel means no bound.
 	gitSlots, probeSlots chan struct{}
 	// requests counts the API requests sent, for the run summary. Nil when not counted.
-	requests     *requestCounter
-	Projects     map[string]*gitlab.Project
-	Groups       map[string]*gitlab.Group
-	Role         string
-	InstanceSize string
-	discovery    discoveryState
-	UserID       int64
-	muProjects   sync.RWMutex
-	muGroups     sync.RWMutex
+	requests *requestCounter
+	// repositoryImport, when not nil, has the destination import the
+	// repositories of the projects it creates (see --import-new-repositories).
+	repositoryImport *repositoryImport
+	Projects         map[string]*gitlab.Project
+	Groups           map[string]*gitlab.Group
+	Role             string
+	InstanceSize     string
+	discovery        discoveryState
+	UserID           int64
+	muProjects       sync.RWMutex
+	muGroups         sync.RWMutex
 	// muEnsureGroups serializes the creation of missing parent groups (see EnsureParentNamespaceID).
 	muEnsureGroups      sync.Mutex
 	PullMirrorAvailable bool

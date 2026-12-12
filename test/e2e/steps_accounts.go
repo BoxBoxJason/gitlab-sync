@@ -26,6 +26,7 @@ func (s *steps) registerAccountSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the `+role+` token only has the scope "([^"]+)"$`, s.scopedToken)
 	scenario.Step(`^the destination project "([^"]+)" has the authenticated user as developer$`, s.developerMember)
 	scenario.Step(`^the authenticated user is demoted to developer of the destination project "([^"]+)"$`, s.demoteToDeveloper)
+	scenario.Step(`^the destination accepts repository imports from its local network$`, s.acceptLocalImports)
 	scenario.Step(`^the destination project "([^"]+)" has a protected default branch$`, s.protectedDefaultBranch)
 	scenario.Step(`^the `+role+` cannot be reached$`, s.unreachable)
 	scenario.Step(`^the `+role+` answers (\d+)(?: (\d+) times?)? on `+method+` (\S+)$`, s.fault)

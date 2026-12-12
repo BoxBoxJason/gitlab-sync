@@ -147,7 +147,7 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 	// Create the project in the destination GitLab instance
 	zap.L().Debug("Creating project in GitLab Instance", zap.String(RoleKey, RoleDestination), zap.String(RoleDestination, copyOptions.DestinationPath))
 
-	destinationProject, _, err := g.Gitlab.Projects.CreateProject(projectCreationArgs)
+	destinationProject, err := g.createDestinationProject(projectCreationArgs, sourceProject)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create project %s: %w", copyOptions.DestinationPath, err)
 	}

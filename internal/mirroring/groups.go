@@ -73,7 +73,7 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 	if destinationGroup == nil {
 		zap.L().Debug("Group not found, creating new group in GitLab Instance", zap.String("group", destinationGroupPath), zap.String(RoleKey, RoleDestination))
 
-		createdGroup, err := g.CreateGroupFromSource(sourceGroup, groupCreationOptions)
+		createdGroup, err := g.CreateGroupFromSource(sourceGitlab.groupForCreation(sourceGroup), groupCreationOptions)
 		if err != nil {
 			telemetry.RecordEntity(telemetry.EntityGroup, telemetry.OperationCreate, telemetry.OutcomeFailure)
 			helpers.ReportBlocking(fmt.Errorf("failed to create group %s in destination GitLab instance: %w", destinationGroupPath, err))

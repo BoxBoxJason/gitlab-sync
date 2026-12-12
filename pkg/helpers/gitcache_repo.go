@@ -136,6 +136,8 @@ func fetchMirror(repo *git.Repository, sourceURL string, pullAuth transport.Auth
 		Auth: pullAuth,
 	}
 
+	gitStats.fetches.Add(1)
+
 	err := repo.Fetch(fetchOpts)
 	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
 		return fmt.Errorf("failed to fetch %s: %w", sourceURL, err)

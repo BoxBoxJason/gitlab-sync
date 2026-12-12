@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +30,9 @@ func (s *steps) registerRequestSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^every request to the `+role+` was authenticated with the `+role+` token$`, s.authenticatedWith)
 	scenario.Step(`^run (\d+) downloaded less from the source than run (\d+)$`, s.downloadedLess)
 	scenario.Step(`^run (\d+) downloaded about as much from the source as run (\d+)$`, s.downloadedSame)
+	scenario.Step(`^run (\d+) sent at most (\d+) API requests? to the `+role+`$`, s.apiRequestBudget)
+	scenario.Step(`^run (\d+) downloaded nothing from the source$`, s.downloadedNothing)
+	scenario.Step(`^run (\d+) pushed nothing to the destination$`, s.pushedNothing)
 }
 
 // requestsOfRun returns what a role received during run number n (counted from 1).
@@ -175,6 +179,79 @@ func (s *steps) receivedNoRequestWithBody(role, method, pattern, body string) er
 		if expression.Match(candidate.body) {
 			return fmt.Errorf("the %s received %s with a body matching %q: %s", role, candidate, body, candidate.body)
 		}
+	}
+
+	return nil
+}
+
+// apiRequests returns the API requests (REST and GraphQL) a role received during a run.
+func (s *steps) apiRequests(role string, number int) ([]*request, error) {
+	received, err := s.requestsOfRun(role, number)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(slices.Clone(received), func(candidate *request) bool {
+		return !strings.HasPrefix(candidate.path, "/api/")
+	}), nil
+}
+
+// apiRequestBudget fails when a run sent more API requests to a role than budget.
+// The budgets of the scenarios are what the mirroring needs today: one that grows
+// is a change that makes every run more expensive.
+func (s *steps) apiRequestBudget(number, budget int, role string) error {
+	received, err := s.apiRequests(role, number)
+	if err != nil {
+		return err
+	}
+
+	if len(received) <= budget {
+		return nil
+	}
+
+	lines := make([]string, 0, len(received))
+	for _, candidate := range received {
+		lines = append(lines, "  "+candidate.String())
+	}
+
+	return fmt.Errorf("run %d sent %d API requests to the %s, want at most %d:\n%s", number, len(received), role, budget, strings.Join(lines, "\n"))
+}
+
+// gitPosts returns the git requests of a run that transferred objects to or from a
+// role: POSTs to git-upload-pack (fetch, clone) or git-receive-pack (push). Ref
+// listings (GET info/refs) are not transfers.
+func (s *steps) gitPosts(role string, number int, service string) ([]*request, error) {
+	received, err := s.requestsOfRun(role, number)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(slices.Clone(received), func(candidate *request) bool {
+		return candidate.method != http.MethodPost || !strings.HasSuffix(candidate.path, "/"+service)
+	}), nil
+}
+
+func (s *steps) downloadedNothing(number int) error {
+	posts, err := s.gitPosts(roleSource, number, "git-upload-pack")
+	if err != nil {
+		return err
+	}
+
+	if len(posts) > 0 {
+		return fmt.Errorf("run %d fetched from the source %d time(s), first: %s", number, len(posts), posts[0])
+	}
+
+	return nil
+}
+
+func (s *steps) pushedNothing(number int) error {
+	posts, err := s.gitPosts(roleDestination, number, "git-receive-pack")
+	if err != nil {
+		return err
+	}
+
+	if len(posts) > 0 {
+		return fmt.Errorf("run %d pushed to the destination %d time(s), first: %s", number, len(posts), posts[0])
 	}
 
 	return nil

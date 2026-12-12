@@ -185,6 +185,10 @@ func (g *GitlabInstance) MirrorReleases(sourceGitlab *GitlabInstance, sourceProj
 		return
 	}
 
+	if entitiesInSync(telemetry.EntityRelease, sourceGitlab, g, sourceProject, destinationProject) {
+		return
+	}
+
 	mirrorProjectEntities(
 		telemetry.EntityRelease,
 		sourceProject,

@@ -28,10 +28,12 @@ Feature: Being refused access
       | unknown token      | the source token is unknown to the instance        | 401    |
       | insufficient scope | the source token only has the scope "read_repository" | 403    |
 
-  # GitLab hides what a user may not see (404), so the 403 is injected
+  # GitLab hides what a user may not see (404), so the 403 is injected; the
+  # GraphQL API, which would leave the project out, is made unavailable.
   @observed
   Scenario: one project is forbidden, the others are mirrored
-    Given the source answers 403 on GET /api/v4/projects/{source}/team/a
+    Given the source answers 404 on POST /api/graphql
+    And the source answers 403 on GET /api/v4/projects/{source}/team/a
     When I run gitlab-sync with "--source-big"
     Then the exit code is not 0
     And the output matches "failed to retrieve project {source}/team/a"
@@ -51,6 +53,7 @@ Feature: Being refused access
         "{source}/other": {"destination_path": "{destination}/other"}
       }}
       """
+    And the source answers 404 on POST /api/graphql
     And the source answers 403 on GET /api/v4/groups/{source}/team
     When I run gitlab-sync with "--source-big"
     Then the exit code is not 0

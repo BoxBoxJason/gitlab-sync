@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
@@ -68,6 +67,7 @@ type GitlabInstance struct {
 	Groups       map[string]*gitlab.Group
 	Role         string
 	InstanceSize string
+	discovery    discoveryState
 	UserID       int64
 	muProjects   sync.RWMutex
 	muGroups     sync.RWMutex
@@ -274,27 +274,4 @@ func (g *GitlabInstance) IsLicensePremium() (bool, error) {
 	}
 
 	return true, nil
-}
-
-// FetchAll retrieves all projects and groups from the GitLab instance
-// that match the filters and stores them in the instance cache.
-// Failures are logged as they happen (via helpers.Report).
-func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) {
-	zap.L().Info("Fetching all projects and groups from GitLab instance", zap.String(RoleKey, g.Role), zap.String(InstanceSizeKey, g.InstanceSize), zap.Int("projects", len(projectFilters)), zap.Int("groups", len(groupFilters)))
-
-	waitGroup := sync.WaitGroup{}
-	waitGroup.Add(fetchWorkerCount)
-
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessGroups(groupFilters, mirrorMapping)
-	}()
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessProjects(projectFilters, groupFilters, mirrorMapping)
-	}()
-
-	waitGroup.Wait()
 }

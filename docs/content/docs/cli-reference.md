@@ -34,6 +34,7 @@ Flags:
       --dry-run[=true|false]                        Perform a dry run without making any changes
       --exit-success-on-non-blocking[=true|false]   Exit with code 0 when only non-blocking errors occurred (blocking errors still exit 1)
       --git-concurrency int                         Maximum number of git clones and pushes running at once (freemium mirroring only, 0 or less: unbounded) (default 4)
+      --git-engine string                           What clones, fetches and pushes the repositories: native (the git executable, 2.32 or later), go-git (embedded, slower on big repositories) or auto (native when available) (default "auto")
   -h, --help[=true|false]                           help for gitlab-sync
       --log-file string                             Path to the log file
       --mirror-mapping string                       Path to the mirror mapping file

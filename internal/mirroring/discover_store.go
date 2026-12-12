@@ -5,12 +5,35 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
+
+// discovery holds the groups and projects a GraphQL discovery found, by full path.
+type discovery struct {
+	groups   map[string]*gitlab.Group
+	projects map[string]*gitlab.Project
+	mu       sync.Mutex
+}
+
+func (d *discovery) addGroup(group *gitlab.Group) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	d.groups[group.FullPath] = group
+}
+
+func (d *discovery) addProject(project *gitlab.Project) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	d.projects[project.PathWithNamespace] = project
+}
 
 // storeDiscovery stores what discover found, as the REST listings do: every
 // group and project under the closest mapped group it belongs to (see

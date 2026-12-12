@@ -216,10 +216,17 @@ func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
 // member, so a user added at a lower level (or by a previous run under a different account)
 // would otherwise never be promoted to Owner. It tries EditProjectMember first to upgrade an
 // existing direct membership, falling back to AddProjectMember when the user isn't a direct
-// member yet.
+// member yet. Nothing is written when the user is known to be a direct owner already (see
+// prefetchOwnership).
 //
 //nolint:dupl // groups and projects have distinct, parallel membership APIs
 func (g *GitlabInstance) ClaimOwnershipToProject(project *gitlab.Project) error {
+	if g.discovery.owned.has(ownedProject, project.PathWithNamespace) {
+		zap.L().Debug("Already a direct owner of the project", zap.String("project", project.PathWithNamespace), zap.Int64("userID", g.UserID))
+
+		return nil
+	}
+
 	zap.L().Debug("Claiming ownership of project", zap.String("project", project.PathWithNamespace), zap.Int64("userID", g.UserID))
 
 	accessLevel := new(gitlab.AccessLevelValue(projectOwnerAccessLevel))

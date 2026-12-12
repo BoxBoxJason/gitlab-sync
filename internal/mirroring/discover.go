@@ -20,6 +20,9 @@ const graphQLPathsPerQuery = 50
 
 // discoveryState tells how the groups and projects of an instance were found.
 type discoveryState struct {
+	// owned are the destination groups and projects the user directly owns
+	// (see prefetchOwnership).
+	owned owned
 	// entityKeys are the prefetched issue titles and release tags of the
 	// projects (see prefetchEntityKeys).
 	entityKeys entityKeys
@@ -82,27 +85,6 @@ func (g *GitlabInstance) fetchWithGraphQL(projectFilters, groupFilters map[strin
 	g.storeDiscovery(found, projectFilters, groupFilters, mirrorMapping)
 
 	return true
-}
-
-// discovery holds the groups and projects a GraphQL discovery found, by full path.
-type discovery struct {
-	groups   map[string]*gitlab.Group
-	projects map[string]*gitlab.Project
-	mu       sync.Mutex
-}
-
-func (d *discovery) addGroup(group *gitlab.Group) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	d.groups[group.FullPath] = group
-}
-
-func (d *discovery) addProject(project *gitlab.Project) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	d.projects[project.PathWithNamespace] = project
 }
 
 // discover finds through the GraphQL API the groups and projects the filters

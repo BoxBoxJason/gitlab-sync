@@ -60,6 +60,7 @@ Every run ends with a `Run summary` log line (`INFO`) telling what it cost:
 | `sourceAPIRequests`, `destinationAPIRequests` | REST API requests sent to each instance, retries included |
 | `sourceGraphQLRequests`, `destinationGraphQLRequests` | GraphQL API requests sent to each instance, retries included |
 | `gitClones`, `gitFetches`, `gitPushes` | Git transfers that reached a server (freemium mirroring only) |
+| `gitUpToDate` | Repositories not transferred because the destination already held every source ref (freemium mirroring only) |
 | `gitBytesReceived`, `gitBytesSent` | Bytes the git connections carried, on the wire |
 
 Compare it between two runs, or two versions, to see what a change costs. The [metrics](../metrics/) give the same figures over time.

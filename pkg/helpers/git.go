@@ -106,36 +106,50 @@ func cleanupTempDir(path string) {
 	}
 }
 
-// MirrorRepo clones the source remote as a bare repo and force-pushes all refs
-// (branches, tags and any other namespace GitLab accepts, see pushableRefSpecs) to
-// the destination, deleting the destination branches and tags the source no longer has
-// (unless pushOptions.KeepStaleRefs is set).
+// MirrorRepo makes the destination an exact copy of the source repository:
+// it clones the source as a bare repo and force-pushes all refs (branches, tags
+// and any other namespace GitLab accepts, see pushableRefSpecs) to the
+// destination, deleting the destination branches and tags the source no longer
+// has (unless pushOptions.KeepStaleRefs is set).
+//
+// It first lists the refs of both repositories: when the destination already
+// holds what the push would leave it with (see refsInSync), nothing is cloned,
+// fetched or pushed. That is what a run over an unchanged project costs: two ref
+// listings instead of a transfer of the whole repository.
 //
 // When cache is nil the clone lands in a temporary directory that is removed
-// before returning, so every run downloads the whole history again. With a cache
-// the bare clone is kept between runs at a location derived from the source URL
-// and is refreshed with a pruning fetch, which leaves it an exact copy of the
-// source without re-downloading what it already holds.
+// before returning, so every run that has something to transfer downloads the
+// whole history again. With a cache the bare clone is kept between runs at a
+// location derived from the source URL and is refreshed with a pruning fetch,
+// which leaves it an exact copy of the source without re-downloading what it
+// already holds. Either way, only the namespaces a push carries are downloaded
+// (see fetchRefSpecs).
 //
 // pushOptions tunes the push itself: with SkipPipelines, the destination GitLab
 // is asked not to run CI for the branches and tags the mirroring updates; with
 // KeepStaleRefs, the destination branches and tags the source does not hold are kept.
 //
-// acquireSlot, when not nil, bounds the transfers running at once: it is called
-// right before the clone or fetch, once the cache entry is locked, and the
-// function it returns is called when the push is over. Taking the slot only after
-// the lock keeps a mirroring that waits for another one on the same cache entry
-// from holding a slot other repositories could use.
+// slots, when not nil, bounds the ref listings and the transfers running at once
+// (see MirrorSlots). With a cache, both are taken once the cache entry is locked,
+// which keeps a mirroring that waits for another one on the same entry from
+// holding a slot other repositories could use.
 //
 // The destination HEAD (its default branch) is not touched here: it cannot be set
 // over the git transport, and the caller aligns it through the GitLab API when it
 // syncs the project attributes.
-func MirrorRepo(cache *GitCache, sourceURL, destinationURL string, pullAuth, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions, acquireSlot func() (release func())) error {
+func MirrorRepo(cache *GitCache, sourceURL, destinationURL string, pullAuth, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions, slots *MirrorSlots) error {
 	if cache != nil {
-		return cache.mirrorRepo(sourceURL, destinationURL, pullAuth, pushAuth, pushOptions, acquireSlot)
+		return cache.mirrorRepo(sourceURL, destinationURL, pullAuth, pushAuth, pushOptions, slots)
 	}
 
-	releaseSlot := holdSlot(acquireSlot)
+	probe := probeRefs(sourceURL, destinationURL, pullAuth, pushAuth, pushOptions, slots)
+	if probe.upToDate {
+		reportUpToDate(destinationURL)
+
+		return nil
+	}
+
+	releaseSlot := slots.holdTransfer()
 	defer releaseSlot()
 
 	tmpDir, err := os.MkdirTemp("", "bare-mirror-*")
@@ -147,7 +161,7 @@ func MirrorRepo(cache *GitCache, sourceURL, destinationURL string, pullAuth, pus
 
 	zap.L().Debug("Cloning source repository", zap.String("sourceURL", sourceURL), zap.String("destinationURL", destinationURL))
 
-	srcRepo, err := cloneBareMirror(tmpDir, sourceURL, pullAuth)
+	srcRepo, err := cloneBareMirror(tmpDir, sourceURL, pullAuth, fetchRefSpecs(probe.source))
 	if err != nil {
 		return err
 	}
@@ -155,22 +169,11 @@ func MirrorRepo(cache *GitCache, sourceURL, destinationURL string, pullAuth, pus
 	return pushMirror(srcRepo, destinationURL, pushAuth, pushOptions)
 }
 
-// cloneBareMirror mirror-clones sourceURL into path as a bare repository.
-func cloneBareMirror(path, sourceURL string, pullAuth transport.AuthMethod) (*git.Repository, error) {
-	cloneOpts := &git.CloneOptions{
-		URL:    sourceURL,
-		Mirror: true,
-		Auth:   pullAuth,
-	}
-
-	gitStats.clones.Add(1)
-
-	repo, err := git.PlainClone(path, true, cloneOpts)
-	if err != nil {
-		return nil, fmt.Errorf("failed to clone source repository locally: %w", err)
-	}
-
-	return repo, nil
+// reportUpToDate records a mirroring that had nothing to transfer.
+func reportUpToDate(destinationURL string) {
+	zap.L().Debug("Destination repository already up to date, nothing to transfer", zap.String("destinationURL", destinationURL))
+	gitStats.upToDate.Add(1)
+	notifyRepoUpToDate()
 }
 
 // pushMirror force-pushes every ref of repo to destinationURL and, unless

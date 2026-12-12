@@ -10,6 +10,9 @@ type GitStats struct {
 	Clones  int64
 	Fetches int64
 	Pushes  int64
+	// UpToDate counts the mirrorings that transferred nothing because the
+	// destination already held every source ref.
+	UpToDate int64
 	// BytesReceived and BytesSent count the bytes the git connections carried,
 	// on the wire (headers and TLS included).
 	BytesReceived int64
@@ -21,6 +24,7 @@ type gitCounters struct {
 	clones        atomic.Int64
 	fetches       atomic.Int64
 	pushes        atomic.Int64
+	upToDate      atomic.Int64
 	bytesReceived atomic.Int64
 	bytesSent     atomic.Int64
 }
@@ -34,6 +38,7 @@ func GitStatsSnapshot() GitStats {
 		Clones:        gitStats.clones.Load(),
 		Fetches:       gitStats.fetches.Load(),
 		Pushes:        gitStats.pushes.Load(),
+		UpToDate:      gitStats.upToDate.Load(),
 		BytesReceived: gitStats.bytesReceived.Load(),
 		BytesSent:     gitStats.bytesSent.Load(),
 	}

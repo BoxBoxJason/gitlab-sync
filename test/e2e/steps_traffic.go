@@ -151,6 +151,23 @@ func (s *steps) downloadedSame(later, earlier int) error {
 	return nil
 }
 
+// downloadedAtLeast checks that a run downloaded the whole history again: at
+// least what the earlier run did, with the tolerance of downloadedSame.
+func (s *steps) downloadedAtLeast(later, earlier int) error {
+	sizes, err := s.downloads(later, earlier)
+	if err != nil {
+		return err
+	}
+
+	const tolerance = 10
+
+	if sizes.later < sizes.earlier-sizes.earlier/tolerance {
+		return fmt.Errorf("run %d downloaded %d bytes from the source, run %d downloaded %d: want at least as much", later, sizes.later, earlier, sizes.earlier)
+	}
+
+	return nil
+}
+
 // pushOptions returns the git push options the destination received during the
 // last run, which must have pushed.
 func (s *steps) pushOptions() ([]string, error) {

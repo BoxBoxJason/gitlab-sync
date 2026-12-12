@@ -24,6 +24,8 @@ Feature: Synchronizing an unchanged mapping again is cheap
     And the stderr matches "Run summary"
     And the destination project "mirror/app" contains the release "v1.0.0"
     And the destination project "mirror/app" has 2 issues
+    And run 2 downloaded nothing from the source
+    And run 2 pushed nothing to the destination
     And run 2 sent at most 5 API requests to the source
     And run 2 sent at most 8 API requests to the destination
 
@@ -41,5 +43,8 @@ Feature: Synchronizing an unchanged mapping again is cheap
     And I run gitlab-sync
     Then the exit code is 0
     And the destination project "mirror/team/sub/three" has the same refs as the source project "team/sub/three"
+    And run 2 downloaded nothing from the source
+    And run 2 pushed nothing to the destination
+    And the stderr matches "gitUpToDate.:3,"
     And run 2 sent at most 3 API requests to the source
     And run 2 sent at most 5 API requests to the destination

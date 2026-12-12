@@ -88,6 +88,7 @@ func logRunSummary(started time.Time, source, destination *GitlabInstance) {
 		zap.Int64("gitClones", git.Clones),
 		zap.Int64("gitFetches", git.Fetches),
 		zap.Int64("gitPushes", git.Pushes),
+		zap.Int64("gitUpToDate", git.UpToDate),
 		zap.Int64("gitBytesReceived", git.BytesReceived),
 		zap.Int64("gitBytesSent", git.BytesSent),
 	)

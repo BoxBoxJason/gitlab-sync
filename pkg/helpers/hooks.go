@@ -30,6 +30,9 @@ type Hooks struct {
 	OnGitPush func(time.Duration, error)
 	// OnCacheLookup is called once per repository synced through the git cache.
 	OnCacheLookup func(CacheResult)
+	// OnRepoUpToDate is called for every mirroring that transferred nothing
+	// because the destination already held every source ref.
+	OnRepoUpToDate func()
 }
 
 //nolint:gochecknoglobals // process-wide observer, set once at startup
@@ -65,5 +68,11 @@ func notifyGitPush(duration time.Duration, err error) {
 func notifyCacheLookup(result CacheResult) {
 	if hook := currentHooks().OnCacheLookup; hook != nil {
 		hook(result)
+	}
+}
+
+func notifyRepoUpToDate() {
+	if hook := currentHooks().OnRepoUpToDate; hook != nil {
+		hook()
 	}
 }

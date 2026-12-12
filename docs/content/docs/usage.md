@@ -50,6 +50,20 @@ The full `--help` output of the CLI is available in the [CLI reference]({{< relr
 
 Non-blocking errors are always logged at `WARN` as they happen. With `--exit-success-on-non-blocking`, code `2` becomes `0` and the final summary says so (`exit code forced to 0`).
 
+## Run summary
+
+Every run ends with a `Run summary` log line (`INFO`) telling what it cost:
+
+| Field | Meaning |
+| ----- | ------- |
+| `duration` | Time from the connection to the instances to the end of the run |
+| `sourceAPIRequests`, `destinationAPIRequests` | REST API requests sent to each instance, retries included |
+| `sourceGraphQLRequests`, `destinationGraphQLRequests` | GraphQL API requests sent to each instance, retries included |
+| `gitClones`, `gitFetches`, `gitPushes` | Git transfers that reached a server (freemium mirroring only) |
+| `gitBytesReceived`, `gitBytesSent` | Bytes the git connections carried, on the wire |
+
+Compare it between two runs, or two versions, to see what a change costs. The [metrics](../metrics/) give the same figures over time.
+
 ### Kubernetes CronJob
 
 Any non-zero exit marks the pod as failed, so a CronJob with `restartPolicy: OnFailure` retries the whole mirror on mere warnings. Opt in to exit `0` for those:

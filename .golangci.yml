@@ -4,9 +4,11 @@ run:
   timeout: 5m
   modules-download-mode: readonly
   tests: true
-  # The end-to-end harness (test/e2e) is only compiled with this tag.
+  # The end-to-end harness (test/e2e) and the benchmarks (test/bench) are only
+  # compiled with these tags.
   build-tags:
     - e2e
+    - bench
 
 # Output format to generate checkstyle report (used by CI)
 output:

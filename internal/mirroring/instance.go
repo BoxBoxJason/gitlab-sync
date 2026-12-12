@@ -60,7 +60,9 @@ type GitlabInstance struct {
 	// (see acquireAssetTransfer). A nil channel means no bound.
 	assetTransfers chan struct{}
 	// gitSlots bounds how many repositories are cloned and pushed at once. A nil channel means no bound.
-	gitSlots     chan struct{}
+	gitSlots chan struct{}
+	// requests counts the API requests sent, for the run summary. Nil when not counted.
+	requests     *requestCounter
 	Projects     map[string]*gitlab.Project
 	Groups       map[string]*gitlab.Group
 	Role         string
@@ -131,6 +133,7 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}
 
+	gitlabInstance.countRequests() // under the limiter: counted once sent, retries included
 	gitlabInstance.limitConcurrency(initArgs, apiMetrics.RecordSlotWait)
 
 	if initArgs.GitlabToken != "" {

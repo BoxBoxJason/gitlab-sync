@@ -43,6 +43,12 @@ func (g *GitlabInstance) MirrorProjectGit(sourceGitlabInstance *GitlabInstance, 
 		return g.EnableProjectMirrorPull(sourceProject, destinationProject, mirrorOptions)
 	}
 
+	if importInProgress(destinationProject) {
+		helpers.ReportNonBlocking(fmt.Errorf("the destination is still importing the repository of %s, a later run mirrors it once the import is over", destinationProject.PathWithNamespace))
+
+		return nil
+	}
+
 	err := g.DisableProjectMirrorPull(destinationProject)
 	if err != nil {
 		return err

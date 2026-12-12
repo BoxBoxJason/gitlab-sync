@@ -30,6 +30,7 @@ func (s *steps) registerRequestSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^every request to the `+role+` was authenticated with the `+role+` token$`, s.authenticatedWith)
 	scenario.Step(`^run (\d+) downloaded less from the source than run (\d+)$`, s.downloadedLess)
 	scenario.Step(`^run (\d+) downloaded about as much from the source as run (\d+)$`, s.downloadedSame)
+	scenario.Step(`^run (\d+) downloaded at least as much from the source as run (\d+)$`, s.downloadedAtLeast)
 	scenario.Step(`^run (\d+) sent at most (\d+) API requests? to the `+role+`$`, s.apiRequestBudget)
 	scenario.Step(`^run (\d+) downloaded nothing from the source$`, s.downloadedNothing)
 	scenario.Step(`^run (\d+) pushed nothing to the destination$`, s.pushedNothing)

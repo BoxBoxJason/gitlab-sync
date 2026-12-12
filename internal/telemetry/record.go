@@ -35,6 +35,7 @@ const (
 	MetricPhaseDuration   = "gitlab_sync.phase.duration"
 	MetricGitPushDuration = "gitlab_sync.git.push.duration"
 	MetricGitCache        = "gitlab_sync.git.cache"
+	MetricGitUpToDate     = "gitlab_sync.git.up_to_date"
 )
 
 // Values of the entity attribute.
@@ -193,4 +194,20 @@ func RecordGitCache(result string) {
 	}
 
 	counter.Add(context.Background(), 1, metric.WithAttributes(attribute.String(AttrCacheResult, result)))
+}
+
+// RecordGitUpToDate counts one repository the mirroring did not transfer because
+// the destination already held every source ref.
+func RecordGitUpToDate() {
+	counter, err := Meter().Int64Counter(MetricGitUpToDate,
+		metric.WithDescription("Repositories not transferred because the destination already held every source ref (freemium mirroring)."),
+		metric.WithUnit("{repository}"),
+	)
+	if err != nil {
+		logInstrumentError(MetricGitUpToDate, err)
+
+		return
+	}
+
+	counter.Add(context.Background(), 1)
 }

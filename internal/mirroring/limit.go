@@ -106,6 +106,13 @@ func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts, onSlotWait f
 	if opts.GitConcurrency > 0 {
 		g.gitSlots = make(chan struct{}, opts.GitConcurrency)
 	}
+
+	// Listing the refs of a repository costs about what an API request does, so
+	// the listings that tell whether a repository needs a transfer share the API
+	// bound rather than the much narrower git one.
+	if opts.APIConcurrency > 0 {
+		g.probeSlots = make(chan struct{}, opts.APIConcurrency)
+	}
 }
 
 // sharedAPISlots returns the API request slots both instances of a run must
@@ -163,4 +170,16 @@ func (g *GitlabInstance) acquireGitSlot() func() {
 	g.gitSlots <- struct{}{}
 
 	return func() { <-g.gitSlots }
+}
+
+// acquireProbeSlot waits for a free ref listing slot (see limitConcurrency) and
+// returns the function releasing it. Without a bound it returns immediately.
+func (g *GitlabInstance) acquireProbeSlot() func() {
+	if g.probeSlots == nil {
+		return func() {}
+	}
+
+	g.probeSlots <- struct{}{}
+
+	return func() { <-g.probeSlots }
 }

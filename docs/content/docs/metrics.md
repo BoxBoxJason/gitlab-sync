@@ -115,7 +115,8 @@ Recorded for the freemium mirroring, where gitlab-sync clones the repositories a
 | Metric | Prometheus name | Type | Unit | Attributes | Description |
 |---|---|---|---|---|---|
 | `gitlab_sync.git.push.duration` | `gitlab_sync_git_push_duration_seconds` | Histogram | `s` | `gitlab_sync.outcome` | Duration of each push to a destination repository. A push with nothing to update is a `success`. |
-| `gitlab_sync.git.cache` | `gitlab_sync_git_cache_total` | Counter | `{lookup}` | `gitlab_sync.git.cache.result` | Lookups of the repository cache (`--cache-dir` only). |
+| `gitlab_sync.git.cache` | `gitlab_sync_git_cache_total` | Counter | `{lookup}` | `gitlab_sync.git.cache.result` | Lookups of the repository cache (`--cache-dir` only). A repository found up to date is not looked up. |
+| `gitlab_sync.git.up_to_date` | `gitlab_sync_git_up_to_date_total` | Counter | `{repository}` | | Repositories not cloned, fetched or pushed because the destination already held every source ref. |
 
 The `gitlab_sync.git.push.duration` histogram buckets are, in seconds: `0.1`, `0.25`, `0.5`, `1`, `2.5`, `5`, `10`, `30`, `60`, `120`, `300`, `600`, `1800`.
 

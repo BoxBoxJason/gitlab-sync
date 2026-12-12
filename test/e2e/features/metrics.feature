@@ -83,17 +83,26 @@ Feature: OpenTelemetry metrics
     And the collector received no "gitlab_sync.entities"
     And the collector received "gitlab_sync.run.status" with the value 0
 
-  Scenario: --cache-dir lookups are counted
+  Scenario: --cache-dir lookups and up to date repositories are counted
     Given the environment variable "OTEL_EXPORTER_OTLP_ENDPOINT" is "{collector}"
     When I run gitlab-sync with "--cache-dir {cache}"
     Then the collector received "gitlab_sync.git.cache":
       | gitlab_sync.git.cache.result | value |
       | miss                         | 1     |
-    When I run gitlab-sync with "--cache-dir {cache}"
+    And the collector received no "gitlab_sync.git.up_to_date"
+    # A branch the source does not hold is deleted by a push, which looks the
+    # cache up.
+    When the destination project "mirror/app" has the branch "extra" on "main"
+    And I run gitlab-sync with "--cache-dir {cache}"
     Then the exit code is 0
     And the collector received "gitlab_sync.git.cache":
       | gitlab_sync.git.cache.result | value |
       | hit                          | 1     |
+    # An up to date destination needs none.
+    When I run gitlab-sync with "--cache-dir {cache}"
+    Then the exit code is 0
+    And the collector received no "gitlab_sync.git.cache"
+    And the collector received "gitlab_sync.git.up_to_date" with the value 1
 
   @observed
   Scenario: a failed project creation is counted as a failure

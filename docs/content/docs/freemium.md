@@ -17,13 +17,15 @@ Pull mirroring requires GitLab Premium. When the destination instance is not pre
   - `integrations.skip_ci` keeps CI integrations such as Jenkins from being triggered.
 
   Pipeline execution policies can still enforce their own jobs, as GitLab ignores these options for them unless the policy allows it.
+- Before copying a repository, gitlab-sync lists the refs of both sides (one small request each, like `git ls-remote`). When the destination already holds every source branch, tag and other pushable ref at the same commit, and would lose nothing to the push, nothing is cloned, fetched or pushed. A repository that did not change since the previous run therefore costs two ref listings, whatever its size. The run summary counts these repositories in `gitUpToDate`.
+- Only the refs a push carries are downloaded: the refs GitLab owns itself on the source (`refs/merge-requests`, `refs/pipelines`, `refs/keep-around`, ...) and the objects only they reach are never cloned.
 - Repositories are cloned into a temporary directory, so the container needs a writable `/tmp` (provided by the published image). Set `--cache-dir` to keep them instead.
 
 ## Caching the cloned repositories
 
-Without a cache, every run downloads the full history of every repository, which gets
-expensive on a schedule. `--cache-dir` points gitlab-sync at a directory where it keeps
-the bare clones between runs:
+Without a cache, every run that has something to copy downloads the full history of the
+repository again, which gets expensive on a schedule for repositories that change often.
+`--cache-dir` points gitlab-sync at a directory where it keeps the bare clones between runs:
 
 ```bash
 gitlab-sync \
@@ -55,8 +57,9 @@ gitlab-sync \
 - Entries are locked while in use, both between the goroutines of one run and between
   concurrent runs (parallel CI jobs sharing a volume, an overlapping cron). A lock left
   behind by a run that died is detected and broken automatically.
-- Entries that go unsynced for longer than `--cache-max-age` are removed at the start of a
-  run. Pass `--cache-max-age 0` to keep them forever and manage the directory yourself.
+- Entries that go unused for longer than `--cache-max-age` are removed at the start of a
+  run. A run that finds the destination up to date counts as a use, although it does not
+  refresh the entry. Pass `--cache-max-age 0` to keep them forever and manage the directory yourself.
 - The option is ignored on a premium destination, which uses pull mirroring and never
   clones anything locally.
 

@@ -14,6 +14,7 @@
 package bench
 
 import (
+	"path"
 	"path/filepath"
 	"testing"
 
@@ -51,31 +52,73 @@ func BenchmarkMirrorFirstCopy(b *testing.B) {
 // BenchmarkMirrorUnchanged mirrors the source to a destination that already
 // holds it, without cache: the cost of every later run of an unchanged project.
 func BenchmarkMirrorUnchanged(b *testing.B) {
-	srv := setup(b)
-	destination := srv.destination(b)
-
-	mirror(b, nil, srv.source, destination)
-
-	for b.Loop() {
-		mirror(b, nil, srv.source, destination)
-	}
+	benchmarkMirrorAgain(b, nil, nil)
 }
 
 // BenchmarkMirrorUnchangedCached is BenchmarkMirrorUnchanged with a warm --cache-dir.
 func BenchmarkMirrorUnchangedCached(b *testing.B) {
+	benchmarkMirrorAgain(b, newCache(b), nil)
+}
+
+// BenchmarkMirrorChanged mirrors the source to a destination that is missing one
+// of its tags, without cache: the cost of a later run of a project that changed.
+func BenchmarkMirrorChanged(b *testing.B) {
+	benchmarkMirrorAgain(b, nil, deleteARef)
+}
+
+// BenchmarkMirrorChangedCached is BenchmarkMirrorChanged with a warm --cache-dir.
+func BenchmarkMirrorChangedCached(b *testing.B) {
+	benchmarkMirrorAgain(b, newCache(b), deleteARef)
+}
+
+// benchmarkMirrorAgain mirrors the source to a destination filled by a first
+// mirroring. change, when not nil, alters the destination repository (given by
+// its path) before every mirroring, out of the measure.
+func benchmarkMirrorAgain(b *testing.B, cache *helpers.GitCache, change func(b *testing.B, destinationPath string)) {
+	b.Helper()
+
 	srv := setup(b)
 	destination := srv.destination(b)
+	destinationPath := filepath.Join(srv.root, path.Base(destination))
+
+	mirror(b, cache, srv.source, destination)
+
+	for b.Loop() {
+		if change != nil {
+			b.StopTimer()
+			change(b, destinationPath)
+			b.StartTimer()
+		}
+
+		mirror(b, cache, srv.source, destination)
+	}
+}
+
+// deleteARef deletes a branch or tag of the destination, which the next
+// mirroring has to push again.
+func deleteARef(b *testing.B, destinationPath string) {
+	b.Helper()
+
+	ref, err := gitOutput(b.Context(), destinationPath, "for-each-ref", "--count=1", "--format=%(refname)", "refs/tags", "refs/heads")
+	if err != nil || ref == "" {
+		b.Fatalf("no ref to delete in the destination: %v", err)
+	}
+
+	err = git(b.Context(), destinationPath, "update-ref", "-d", ref)
+	if err != nil {
+		b.Fatal(err)
+	}
+}
+
+func newCache(b *testing.B) *helpers.GitCache {
+	b.Helper()
 
 	cache, err := helpers.NewGitCache(b.TempDir(), 0)
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	mirror(b, cache, srv.source, destination)
-
-	for b.Loop() {
-		mirror(b, cache, srv.source, destination)
-	}
+	return cache
 }
 
 // BenchmarkReferenceNativeGitFirstCopy is the native git client doing what

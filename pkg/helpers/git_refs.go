@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -79,15 +78,10 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 	refSpecs := make(map[config.RefSpec]struct{})
 
 	for name := range heldRefs {
-		relativeName, underRefs := strings.CutPrefix(name.String(), "refs/")
-		if !underRefs {
-			continue
-		}
-
 		// A ref right under refs/ (refs/stash, ...) is refused by receive-pack
 		// ("funny refname"), so there is nothing to push for it.
-		namespace, _, nested := strings.Cut(relativeName, "/")
-		if !nested || isGitLabHiddenRefNamespace(namespace) {
+		namespace, pushable := pushableNamespace(name)
+		if !pushable {
 			continue
 		}
 

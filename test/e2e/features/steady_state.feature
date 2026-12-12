@@ -27,7 +27,8 @@ Feature: Synchronizing an unchanged mapping again is cheap
     And run 2 downloaded nothing from the source
     And run 2 pushed nothing to the destination
     And run 2 sent at most 3 API requests to the source
-    And run 2 sent at most 7 API requests to the destination
+    And run 2 sent at most 6 API requests to the destination
+    And the destination received no write request
 
   @observed
   Scenario: an unchanged group of projects
@@ -48,3 +49,4 @@ Feature: Synchronizing an unchanged mapping again is cheap
     And the stderr matches "gitUpToDate.:3,"
     And run 2 sent at most 2 API requests to the source
     And run 2 sent at most 4 API requests to the destination
+    And the destination received no write request

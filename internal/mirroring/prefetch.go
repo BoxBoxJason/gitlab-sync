@@ -50,49 +50,56 @@ func (k *entityKeys) set(issues, releases map[string][]string) {
 	maps.Copy(k.releases, releases)
 }
 
-// prefetchEntityKeys reads through the GraphQL API the issue titles and release
-// tags of the mapped projects that mirror their issues or releases (without
-// their assets, which are kept in sync through the REST API), on both sides: 50
-// projects per query instead of two listings per project and kind. A project
-// whose destination already holds every source key then has nothing to mirror,
-// and skips the listings (see entitiesInSync).
+// prefetchProjects reads through the GraphQL API, 50 projects per query:
+//
+//   - the issue titles and release tags of the mapped projects that mirror their
+//     issues or releases (without their assets, which are kept in sync through
+//     the REST API), on both sides. A project whose destination already holds
+//     every source key has nothing to mirror, and skips the listings instead of
+//     two per project and kind (see entitiesInSync);
+//   - the direct owners of the destination projects claim_ownership applies to,
+//     whose ownership is then only written when the user does not hold it (see
+//     ClaimOwnershipToProject).
 //
 // A failure only costs the shortcut: the projects are mirrored as without it.
-func prefetchEntityKeys(source, destination *GitlabInstance, mirrorMapping *mirrorcfg.MirrorMapping) {
+func prefetchProjects(source, destination *GitlabInstance, mirrorMapping *mirrorcfg.MirrorMapping) {
 	var sourcePaths, destinationPaths []string
 
 	for sourcePath, options := range mirrorMapping.ProjectsSnapshot() {
+		if destination.GetProject(options.DestinationPath) == nil {
+			continue
+		}
+
 		releases := helpers.Deref(options.MirrorReleases, false) && !helpers.Deref(options.MirrorReleaseAssets, false)
-		if !helpers.Deref(options.MirrorIssues, false) && !releases {
-			continue
+		entities := helpers.Deref(options.MirrorIssues, false) || releases
+
+		if entities && source.GetProject(sourcePath) != nil {
+			sourcePaths = append(sourcePaths, sourcePath)
 		}
 
-		if source.GetProject(sourcePath) == nil || destination.GetProject(options.DestinationPath) == nil {
-			continue
+		if entities || helpers.Deref(options.ClaimOwnership, false) {
+			destinationPaths = append(destinationPaths, options.DestinationPath)
 		}
-
-		sourcePaths = append(sourcePaths, sourcePath)
-		destinationPaths = append(destinationPaths, options.DestinationPath)
-	}
-
-	if len(sourcePaths) == 0 {
-		return
 	}
 
 	var waitGroup sync.WaitGroup
 
-	waitGroup.Go(func() { source.prefetchEntityKeys(sourcePaths) })
-	waitGroup.Go(func() { destination.prefetchEntityKeys(destinationPaths) })
+	waitGroup.Go(func() { source.prefetchProjectDetails(sourcePaths, false) })
+	waitGroup.Go(func() { destination.prefetchProjectDetails(destinationPaths, true) })
 	waitGroup.Wait()
 }
 
-// entityKeysQuery reads the issue titles and release tags of projects, a page of each.
-const entityKeysQuery = `query($fullPaths: [String!]) {
+// projectDetailsQuery reads the issue titles and release tags of projects, a
+// page of each, and with $owners their direct owners.
+const projectDetailsQuery = `query($fullPaths: [String!], $owners: Boolean!) {
   projects(fullPaths: $fullPaths, first: 50) {
     nodes {
       fullPath
       issues(first: 100) { pageInfo { hasNextPage } nodes { title } }
       releases(first: 100) { pageInfo { hasNextPage } nodes { tagName } }
+      members: projectMembers(relations: [DIRECT], accessLevels: [OWNER], first: 100) @include(if: $owners) {
+        pageInfo { hasNextPage } nodes { user { id } }
+      }
     }
   }
 }`
@@ -105,8 +112,10 @@ type entityKeysPage struct {
 	Nodes []projectEntityKeys `json:"nodes"`
 }
 
-// projectEntityKeys is a page of the issue titles and release tags of a project.
+// projectEntityKeys is a page of the issue titles, release tags and direct
+// owners of a project. Members is nil when the owners were not asked for.
 type projectEntityKeys struct {
+	Members  *membersPage    `json:"members"`
 	FullPath string          `json:"fullPath"`
 	Issues   issueTitlesPage `json:"issues"`
 	Releases releaseTagsPage `json:"releases"`
@@ -130,14 +139,15 @@ type releaseTag struct {
 	TagName string `json:"tagName"`
 }
 
-// prefetchEntityKeys reads the issue titles and release tags of the projects at paths.
-func (g *GitlabInstance) prefetchEntityKeys(paths []string) {
+// prefetchProjectDetails reads the issue titles and release tags of the
+// projects at paths and, with owners, whether the user directly owns them.
+func (g *GitlabInstance) prefetchProjectDetails(paths []string, owners bool) {
 	slices.Sort(paths)
 
 	for chunk := range slices.Chunk(paths, graphQLPathsPerQuery) {
-		data, err := graphQLQuery[entityKeysData](g, entityKeysQuery, map[string]any{"fullPaths": chunk})
+		data, err := graphQLQuery[entityKeysData](g, projectDetailsQuery, map[string]any{"fullPaths": chunk, "owners": owners})
 		if err != nil {
-			zap.L().Debug("Could not prefetch the issues and releases of projects, listing them one project at a time", zap.String(RoleKey, g.Role), zap.Error(err))
+			zap.L().Debug("Could not prefetch the issues, releases and owners of projects, reading them one project at a time", zap.String(RoleKey, g.Role), zap.Error(err))
 
 			return
 		}
@@ -145,6 +155,10 @@ func (g *GitlabInstance) prefetchEntityKeys(paths []string) {
 		issues, releases := make(map[string][]string), make(map[string][]string)
 
 		for _, project := range data.Projects.Nodes {
+			if project.Members != nil && g.ownedBy(project.Members) {
+				g.discovery.owned.add(ownedProject, project.FullPath)
+			}
+
 			if !project.Issues.PageInfo.HasNextPage {
 				issues[project.FullPath] = make([]string, 0, len(project.Issues.Nodes))
 				for _, issue := range project.Issues.Nodes {

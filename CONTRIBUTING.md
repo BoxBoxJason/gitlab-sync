@@ -29,7 +29,7 @@ Before contributing, please ensure you have the following prerequisites:
 make bench
 ```
 
-`test/bench` measures the git side of a mirroring run (`helpers.MirrorRepo`): a first copy, a later run over an unchanged and over a changed repository (with and without `--cache-dir`), and the native git client doing the first copy as a reference. The repositories are served by `git http-backend` on the loopback, so the figures are the cost of the git engine, not of a network. It needs `git` and builds a synthetic repository (`GITLAB_SYNC_BENCH_COMMITS` commits, 1500 by default); set `GITLAB_SYNC_BENCH_REPO` to a bare repository to measure that one instead. The benchmarks are behind the `bench` build tag, so `make test` does not run them.
+`test/bench` measures the git side of a mirroring run (`helpers.MirrorRepo`) with each git engine (`go-git` and `native` sub-benchmarks): a first copy, a later run over an unchanged and over a changed repository (with and without `--cache-dir`), and the native git client doing the first copy as a reference. The repositories are served by `git http-backend` on the loopback, so the figures are the cost of the git engine, not of a network. It needs `git` and builds a synthetic repository (`GITLAB_SYNC_BENCH_COMMITS` commits, 1500 by default); set `GITLAB_SYNC_BENCH_REPO` to a bare repository to measure that one instead. The benchmarks are behind the `bench` build tag, so `make test` does not run them.
 
 `test/e2e/features/steady_state.feature` holds the other half: the API request budget of a run over an unchanged mapping. A change that needs more requests has to raise a budget there, on purpose.
 

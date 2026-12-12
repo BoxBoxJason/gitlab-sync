@@ -1,7 +1,6 @@
 package helpers
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/go-git/go-git/v5"
@@ -30,15 +29,8 @@ func cloneBareMirror(path, sourceURL string, pullAuth transport.AuthMethod, refS
 		return nil, fmt.Errorf("failed to configure the origin remote: %w", err)
 	}
 
-	err = repo.Fetch(&git.FetchOptions{
-		RemoteName: git.DefaultRemoteName,
-		RefSpecs:   refSpecs,
-		Force:      true,
-		// Every tag is already covered by the refspecs (see fetchMirror).
-		Tags: git.NoTags,
-		Auth: pullAuth,
-	})
-	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
+	repo, err = fetchRefs(repo, &fetchRequest{auth: pullAuth, gitDir: path, url: sourceURL, refSpecs: refSpecs})
+	if err != nil {
 		return nil, fmt.Errorf("failed to clone source repository locally: %w", err)
 	}
 

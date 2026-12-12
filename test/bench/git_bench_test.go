@@ -1,7 +1,8 @@
 //go:build bench
 
 // Package bench measures the git side of a mirroring run: what helpers.MirrorRepo
-// costs for a repository, against the native git client as a reference.
+// costs for a repository with each git engine, against the native git client
+// as a reference.
 //
 // The repositories are served over smart HTTP by git http-backend, on the
 // loopback, so the figures are the cost of the git engine itself and not of a
@@ -21,6 +22,33 @@ import (
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
+// engines are the git engines every mirroring benchmark runs with.
+var engines = []string{helpers.GitEngineGoGit, helpers.GitEngineNative}
+
+// forEachEngine runs benchmark once per git engine, as a sub-benchmark named
+// after it. The native one is skipped without a recent enough git.
+func forEachEngine(b *testing.B, benchmark func(b *testing.B)) {
+	b.Helper()
+
+	for _, engine := range engines {
+		b.Run(engine, func(b *testing.B) {
+			err := helpers.SetGitEngine(engine)
+			if err != nil {
+				b.Skip(err)
+			}
+
+			b.Cleanup(func() {
+				resetErr := helpers.SetGitEngine(helpers.GitEngineAuto)
+				if resetErr != nil {
+					b.Log(resetErr)
+				}
+			})
+
+			benchmark(b)
+		})
+	}
+}
+
 // mirror runs helpers.MirrorRepo the way a freemium mirroring run does, without
 // credentials.
 func mirror(b *testing.B, cache *helpers.GitCache, source, destination string) {
@@ -35,40 +63,56 @@ func mirror(b *testing.B, cache *helpers.GitCache, source, destination string) {
 // BenchmarkMirrorFirstCopy mirrors the source to an empty destination, without
 // cache: the cost of a first run.
 func BenchmarkMirrorFirstCopy(b *testing.B) {
-	srv := setup(b)
-	b.SetBytes(srv.sourceSize(b))
+	forEachEngine(b, func(b *testing.B) {
+		b.Helper()
 
-	for b.Loop() {
-		b.StopTimer()
+		srv := setup(b)
+		b.SetBytes(srv.sourceSize(b))
 
-		destination := srv.destination(b)
+		for b.Loop() {
+			b.StopTimer()
 
-		b.StartTimer()
+			destination := srv.destination(b)
 
-		mirror(b, nil, srv.source, destination)
-	}
+			b.StartTimer()
+
+			mirror(b, nil, srv.source, destination)
+		}
+	})
 }
 
 // BenchmarkMirrorUnchanged mirrors the source to a destination that already
 // holds it, without cache: the cost of every later run of an unchanged project.
 func BenchmarkMirrorUnchanged(b *testing.B) {
-	benchmarkMirrorAgain(b, nil, nil)
+	forEachEngine(b, func(b *testing.B) {
+		b.Helper()
+		benchmarkMirrorAgain(b, nil, nil)
+	})
 }
 
 // BenchmarkMirrorUnchangedCached is BenchmarkMirrorUnchanged with a warm --cache-dir.
 func BenchmarkMirrorUnchangedCached(b *testing.B) {
-	benchmarkMirrorAgain(b, newCache(b), nil)
+	forEachEngine(b, func(b *testing.B) {
+		b.Helper()
+		benchmarkMirrorAgain(b, newCache(b), nil)
+	})
 }
 
 // BenchmarkMirrorChanged mirrors the source to a destination that is missing one
 // of its tags, without cache: the cost of a later run of a project that changed.
 func BenchmarkMirrorChanged(b *testing.B) {
-	benchmarkMirrorAgain(b, nil, deleteARef)
+	forEachEngine(b, func(b *testing.B) {
+		b.Helper()
+		benchmarkMirrorAgain(b, nil, deleteARef)
+	})
 }
 
 // BenchmarkMirrorChangedCached is BenchmarkMirrorChanged with a warm --cache-dir.
 func BenchmarkMirrorChangedCached(b *testing.B) {
-	benchmarkMirrorAgain(b, newCache(b), deleteARef)
+	forEachEngine(b, func(b *testing.B) {
+		b.Helper()
+		benchmarkMirrorAgain(b, newCache(b), deleteARef)
+	})
 }
 
 // benchmarkMirrorAgain mirrors the source to a destination filled by a first

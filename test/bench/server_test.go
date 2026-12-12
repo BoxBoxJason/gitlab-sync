@@ -92,10 +92,10 @@ func start(ctx context.Context) (*server, error) {
 	}
 
 	httpServer := &http.Server{
-		Handler: &cgi.Handler{
+		Handler: dechunk(&cgi.Handler{
 			Path: backend,
 			Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=bench"},
-		},
+		}),
 		ReadHeaderTimeout: readTimeout,
 	}
 
@@ -109,23 +109,6 @@ func start(ctx context.Context) (*server, error) {
 	url := "http://" + listener.Addr().String()
 
 	return &server{root: root, url: url, source: url + "/source.git"}, nil
-}
-
-// httpBackend locates git http-backend, which serves the repositories.
-func httpBackend(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", "--exec-path").Output()
-	if err != nil {
-		return "", fmt.Errorf("git is required for the benchmarks: %w", err)
-	}
-
-	backend := filepath.Join(strings.TrimSpace(string(out)), "git-http-backend")
-
-	_, err = os.Stat(backend)
-	if err != nil {
-		return "", fmt.Errorf("git http-backend is required for the benchmarks: %w", err)
-	}
-
-	return backend, nil
 }
 
 func commitCount() int {

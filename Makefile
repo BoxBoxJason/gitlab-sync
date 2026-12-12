@@ -44,6 +44,8 @@ test: deps
 	@command -v gotestsum >/dev/null 2>&1 || { echo "Installing gotestsum..."; go install gotest.tools/gotestsum@$(gotestsum_version); }
 	@mkdir -p codequality
 	gotestsum --junitfile codequality/unit-tests.xml --format-icons octicons -- -coverprofile=codequality/coverage.out -covermode=atomic ./...
+	@echo "Running the git tests again with the native git engine..."
+	GITLAB_SYNC_TEST_GIT_ENGINE=native $(GO) test -count=1 ./pkg/helpers/
 	@echo "Coverage report generated: codequality/coverage.html"
 
 # End-to-end tests: the real binary (built with coverage) against a real GitLab CE, started for

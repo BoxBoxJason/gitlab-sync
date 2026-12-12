@@ -10,33 +10,21 @@ ENV GO111MODULE=on \
 RUN apk add --no-cache make git && \
   make build
 
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS security_provider
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
-# /staging/tmp is staged here so the scratch image below gets a writable /tmp:
-# when the destination instance is not premium (or --destination-force-freemium is
-# used), repositories are mirrored by cloning them into a temporary directory and
-# pushing them to the destination.
+# git runs the clones, fetches and pushes of freemium mirroring (--git-engine
+# auto picks it up), about ten times faster than the embedded go-git on a big
+# repository. ca-certificates lets gitlab-sync and git talk to HTTPS instances.
 #
-# /staging/cache is the counterpart for --cache-dir (GITLAB_SYNC_CACHE_DIR): it gives
-# the image a writable mount point for the volume that keeps the clones between runs.
-RUN apk add --no-cache ca-certificates \
+# Alpine provides the writable /tmp the clones land in when the destination is
+# not premium (or --destination-force-freemium is used). /cache is the mount
+# point for the volume of --cache-dir (GITLAB_SYNC_CACHE_DIR), which keeps the
+# clones between runs.
+RUN apk add --no-cache ca-certificates git \
     && addgroup -S gitlab-sync \
     && adduser -S gitlab-sync -G gitlab-sync \
-    && mkdir -p /staging/tmp /staging/cache \
-    && chmod 1777 /staging/tmp /staging/cache
-
-FROM scratch
-
-COPY --from=security_provider /etc/passwd /etc/passwd
-COPY --from=security_provider /etc/group /etc/group
-# Required to talk to HTTPS GitLab instances and to clone/push over HTTPS.
-COPY --from=security_provider /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-# The whole staging tree is copied at once, on purpose: COPY applies --chmod to the
-# files it copies, never to the destination directory itself, so copying /staging/tmp
-# onto /tmp would leave /tmp owned by root with the default 0755 and unwritable by the
-# unprivileged user below. Copying the parent instead recreates tmp/ and cache/ as
-# entries of the tree, which keeps the 1777 they were staged with.
-COPY --from=security_provider /staging/ /
+    && mkdir -p /cache \
+    && chmod 1777 /cache
 
 USER gitlab-sync
 

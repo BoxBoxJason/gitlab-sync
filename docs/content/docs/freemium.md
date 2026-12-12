@@ -21,6 +21,27 @@ Pull mirroring requires GitLab Premium. When the destination instance is not pre
 - Only the refs a push carries are downloaded: the refs GitLab owns itself on the source (`refs/merge-requests`, `refs/pipelines`, `refs/keep-around`, ...) and the objects only they reach are never cloned.
 - Repositories are cloned into a temporary directory, so the container needs a writable `/tmp` (provided by the published image). Set `--cache-dir` to keep them instead.
 
+## Git engines
+
+The clones, fetches and pushes run with one of two engines, chosen with `--git-engine` (`GITLAB_SYNC_GIT_ENGINE`):
+
+| Engine | What runs the transfers |
+| ------ | ----------------------- |
+| `native` | The `git` executable found in `PATH`, 2.32 or later. gitlab-sync fails to start without one. |
+| `go-git` | [go-git](https://github.com/go-git/go-git), built into gitlab-sync. |
+| `auto` (default) | `native` when a recent enough `git` is in `PATH`, `go-git` otherwise. |
+
+Both produce the same repositories. The native engine is about ten times faster on a big repository: go-git compresses and decompresses the packs in Go on a single core, while `git` uses every core and zlib. The ref listings and the choice of what to transfer stay with go-git whatever the engine.
+
+The native engine runs `git` isolated from the machine:
+
+- the system and user git configurations, credential helpers and prompts are all ignored;
+- the inherited `GIT_*` variables are dropped;
+- the token is passed to `git` through its environment (`GIT_CONFIG_*`) as an HTTP header, never on its command line, which other users of the machine could read;
+- the User-Agent, and the 10-minute limit on a stalled transfer, are the same as with go-git.
+
+The published image ships `git`, so it uses the native engine.
+
 ## Caching the cloned repositories
 
 Without a cache, every run that has something to copy downloads the full history of the

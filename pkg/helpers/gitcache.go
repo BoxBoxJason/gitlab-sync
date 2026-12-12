@@ -152,7 +152,7 @@ func (c *GitCache) mirrorRepo(sourceURL, destinationURL string, pullAuth, pushAu
 		return err
 	}
 
-	err = pushMirror(repo, destinationURL, pushAuth, pushOptions)
+	err = pushMirror(repo, repoPath, destinationURL, pushAuth, pushOptions)
 	if err != nil {
 		return err
 	}

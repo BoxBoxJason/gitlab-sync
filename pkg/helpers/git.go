@@ -1,7 +1,6 @@
 package helpers
 
 import (
-	"errors"
 	"fmt"
 	nethttp "net/http"
 	"os"
@@ -166,7 +165,7 @@ func MirrorRepo(cache *GitCache, sourceURL, destinationURL string, pullAuth, pus
 		return err
 	}
 
-	return pushMirror(srcRepo, destinationURL, pushAuth, pushOptions)
+	return pushMirror(srcRepo, tmpDir, destinationURL, pushAuth, pushOptions)
 }
 
 // reportUpToDate records a mirroring that had nothing to transfer.
@@ -181,7 +180,7 @@ func reportUpToDate(destinationURL string) {
 // that are not held locally, so the destination ends up an exact copy of what
 // was cloned or fetched. pushOptions also decides the push options it carries
 // (see MirrorPushOptions.gitOptions).
-func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
+func pushMirror(repo *git.Repository, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
 	zap.L().Debug("Pushing to destination repository", zap.String("destinationURL", destinationURL))
 
 	remote := git.NewRemote(repo.Storer, &config.RemoteConfig{
@@ -194,22 +193,18 @@ func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.
 		return err
 	}
 
-	pushOpts := &git.PushOptions{
-		RemoteName: destinationRemoteName,
-		Force:      true,
-		RefSpecs:   refSpecs,
-		Auth:       pushAuth,
-		Options:    pushOptions.gitOptions(),
-	}
-
 	start := time.Now()
 
 	gitStats.pushes.Add(1)
 
-	err = remote.Push(pushOpts)
-	if errors.Is(err, git.NoErrAlreadyUpToDate) {
-		err = nil
-	}
+	err = pushRefs(&pushRequest{
+		remote:   remote,
+		auth:     pushAuth,
+		options:  pushOptions.gitOptions(),
+		gitDir:   gitDir,
+		url:      destinationURL,
+		refSpecs: refSpecs,
+	})
 
 	notifyGitPush(time.Since(start), err)
 

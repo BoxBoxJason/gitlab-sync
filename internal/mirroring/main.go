@@ -218,6 +218,10 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 
 	endFetchPhase()
 
+	for _, collision := range gitlabMirrorArgs.MirrorMapping.DropCollidingDestinations(filters.sourceProjects, filters.sourceGroups) {
+		helpers.Report(collision)
+	}
+
 	zap.L().Debug("Fully Computed Mirror Mapping", zap.Any("MirrorMapping", gitlabMirrorArgs.MirrorMapping))
 
 	runMirroringPhases(instances, gitlabMirrorArgs)

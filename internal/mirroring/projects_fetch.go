@@ -74,18 +74,13 @@ func (g *GitlabInstance) storeProject(project *gitlab.Project, parentGroupPath s
 }
 
 // FetchAndProcessProjectsSmallInstance retrieves all projects from the small GitLab instance
-// and processes them to store in the instance cache.
+// and processes them to store in the instance cache. A failed listing is
+// reported, and the projects listed before the failure are still processed.
+//
+//proof:listings/partial-listing-is-reported
 func (g *GitlabInstance) FetchAndProcessProjectsSmallInstance(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) {
 	allProjects, err := g.FetchAllProjectsSmallInstance()
-	if err != nil {
-		if len(allProjects) == 0 {
-			helpers.Report(err)
-
-			return
-		}
-
-		zap.L().Warn("Failed to fetch all projects from GitLab instance", zap.String(RoleKey, g.Role), zap.Error(err))
-	}
+	helpers.Report(err)
 
 	g.processProjectsSmallInstance(allProjects, projectFilters, groupFilters, mirrorMapping)
 	zap.L().Debug("Found matching projects in the GitLab instance", zap.String(RoleKey, g.Role), zap.Int("projects", g.ProjectsLen()))

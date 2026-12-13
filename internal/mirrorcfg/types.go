@@ -187,6 +187,23 @@ func ConvertVisibility(visibility *string) gitlab.VisibilityValue {
 	}
 }
 
+// VisibilityFor returns the visibility a destination group or project must have:
+// the one of the visibility option, else the one of its source, and private when
+// the source does not tell its own.
+//
+//proof:mapping/unset-visibility-follows-source
+func (o *MirroringOptions) VisibilityFor(source gitlab.VisibilityValue) gitlab.VisibilityValue {
+	if o != nil && o.Visibility != nil {
+		return ConvertVisibility(o.Visibility)
+	}
+
+	if source == "" {
+		return gitlab.PrivateVisibility
+	}
+
+	return source
+}
+
 // StringArraysMatchValues checks if two string arrays match in values
 // It returns true if both arrays have the same values, regardless of order.
 //

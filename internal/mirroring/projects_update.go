@@ -215,9 +215,8 @@ func (g *GitlabInstance) SyncProjectAttributes(sourceProject, destinationProject
 		missmatched = true
 	}
 
-	if helpers.Deref(copyOptions.Visibility, string(gitlab.PublicVisibility)) != string(destinationProject.Visibility) {
-		visibilityValue := mirrorcfg.ConvertVisibility(copyOptions.Visibility)
-		gitlabEditOptions.Visibility = &visibilityValue
+	if visibility := copyOptions.VisibilityFor(sourceProject.Visibility); visibility != destinationProject.Visibility {
+		gitlabEditOptions.Visibility = &visibility
 		missmatched = true
 	}
 

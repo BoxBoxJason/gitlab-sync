@@ -11,8 +11,6 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
-
-	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
 // TestOpenMirrorMapping tests opening and parsing a JSON file into a MirrorMapping.
@@ -209,7 +207,7 @@ func TestCheck(t *testing.T) { //nolint:paralleltest // replaces the process-wid
 	}
 }
 
-func TestCheckSetsDefaultVisibilityWhenOptionalFieldsOmitted(t *testing.T) {
+func TestCheckLeavesOmittedVisibilityUnset(t *testing.T) {
 	t.Parallel()
 
 	mapping := &MirrorMapping{
@@ -229,10 +227,33 @@ func TestCheckSetsDefaultVisibilityWhenOptionalFieldsOmitted(t *testing.T) {
 		t.Fatalf("expected no problems, got %d", problems)
 	}
 
-	if got := helpers.Deref(mapping.Projects[fakeValidProject].Visibility, ""); got != string(gitlab.PublicVisibility) {
-		t.Errorf("expected default project visibility %q, got %q", string(gitlab.PublicVisibility), got)
+	if got := mapping.Projects[fakeValidProject].Visibility; got != nil {
+		t.Errorf("expected the project visibility to stay unset, got %q", *got)
 	}
-	if got := helpers.Deref(mapping.Groups[fakeValidGroup].Visibility, ""); got != string(gitlab.PublicVisibility) {
-		t.Errorf("expected default group visibility %q, got %q", string(gitlab.PublicVisibility), got)
+	if got := mapping.Groups[fakeValidGroup].Visibility; got != nil {
+		t.Errorf("expected the group visibility to stay unset, got %q", *got)
+	}
+}
+
+func TestVisibilityFor(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		option *string
+		source gitlab.VisibilityValue
+		want   gitlab.VisibilityValue
+	}{
+		{nil, gitlab.PrivateVisibility, gitlab.PrivateVisibility},
+		{nil, gitlab.InternalVisibility, gitlab.InternalVisibility},
+		{nil, "", gitlab.PrivateVisibility},
+		{new("public"), gitlab.PrivateVisibility, gitlab.PublicVisibility},
+		{new("private"), gitlab.PublicVisibility, gitlab.PrivateVisibility},
+	}
+
+	for _, test := range tests {
+		options := &MirroringOptions{Visibility: test.option}
+		if got := options.VisibilityFor(test.source); got != test.want {
+			t.Errorf("VisibilityFor(%q) with option %v = %q, want %q", test.source, test.option, got, test.want)
+		}
 	}
 }

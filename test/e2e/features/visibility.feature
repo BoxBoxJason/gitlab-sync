@@ -1,6 +1,7 @@
 Feature: visibility
   The visibility option decides how visible the destination project is,
-  whatever the visibility of the source. It defaults to public.
+  whatever the visibility of the source. Without it, the destination project
+  is as visible as the source one.
 
   Background:
     Given the destination has the group "mirror"
@@ -23,7 +24,7 @@ Feature: visibility
       | internal   |
       | private    |
 
-  Scenario: without the option the destination project is public
+  Scenario: without the option the destination project is as visible as the source
     Given the source has the project "team/app" with:
       | visibility | private |
     And the source project "team/app" has a commit on "main"
@@ -33,7 +34,7 @@ Feature: visibility
       """
     When I run gitlab-sync
     Then the exit code is 0
-    And the destination project "mirror/app" has the visibility "public"
+    And the destination project "mirror/app" has the visibility "private"
 
   Scenario: changing the option changes the destination project
     Given the source has the read-only project "team/app" with a commit on "main"

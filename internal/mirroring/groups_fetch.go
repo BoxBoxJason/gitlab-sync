@@ -3,6 +3,7 @@ package mirroring
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -76,6 +77,20 @@ func (g *GitlabInstance) StoreGroup(group *gitlab.Group, parentGroupPath string,
 			PruneDestinationRefs: groupCreationOptions.PruneDestinationRefs,
 		})
 	}
+}
+
+// closestMappedGroup returns the deepest group of mirrorMapping holding path,
+// or fallback when none does.
+//
+//proof:paths/nested-options-ignore-origin
+func closestMappedGroup(path, fallback string, mirrorMapping *mirrorcfg.MirrorMapping) string {
+	for end := strings.LastIndex(path, "/"); end > 0; end = strings.LastIndex(path[:end], "/") {
+		if _, ok := mirrorMapping.GetGroup(path[:end]); ok {
+			return path[:end]
+		}
+	}
+
+	return fallback
 }
 
 // FetchAndProcessGroupsSmallInstance retrieves all groups that match the filters from the GitLab instance and stores them in the instance cache.
@@ -200,7 +215,7 @@ func (g *GitlabInstance) FetchAndProcessGroupRecursive(gid any, fetchOriginPath 
 	}
 
 	if group != nil {
-		g.StoreGroup(group, fetchOriginPath, mirrorMapping)
+		g.StoreGroup(group, closestMappedGroup(group.FullPath, fetchOriginPath, mirrorMapping), mirrorMapping)
 
 		if g.IsSource() || g.IsBig() {
 			recursiveGroupWaitGroup.Add(subgroupWorkerCount)
@@ -234,7 +249,7 @@ func (g *GitlabInstance) FetchAndProcessGroupSubgroups(group *gitlab.Group, fetc
 		}
 
 		for _, subgroup := range subgroups {
-			g.StoreGroup(subgroup, fetchOriginPath, mirrorMapping)
+			g.StoreGroup(subgroup, closestMappedGroup(subgroup.FullPath, fetchOriginPath, mirrorMapping), mirrorMapping)
 
 			if g.IsSource() || g.IsBig() {
 				recursiveGroupWaitGroup.Add(1)

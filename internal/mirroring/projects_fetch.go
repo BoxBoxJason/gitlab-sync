@@ -216,7 +216,7 @@ func (g *GitlabInstance) FetchAndProcessGroupProjects(group *gitlab.Group, fetch
 			}
 
 			for _, project := range projects {
-				g.storeProject(project, fetchOriginPath, mirrorMapping)
+				g.storeProject(project, closestMappedGroup(project.PathWithNamespace, fetchOriginPath, mirrorMapping), mirrorMapping)
 			}
 
 			if resp.CurrentPage >= resp.TotalPages {

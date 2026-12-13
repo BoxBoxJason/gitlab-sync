@@ -23,6 +23,16 @@ Before contributing, please ensure you have the following prerequisites:
 5. **Run security checks** to ensure there are no vulnerabilities: `make dependency-check`
 6. Submit a **pull request** with a clear description of your changes and why they are needed.
 
+## Running the benchmarks
+
+```sh
+make bench
+```
+
+`test/bench` measures the git side of a mirroring run (`helpers.MirrorRepo`): a first copy, a run over an unchanged repository (with and without `--cache-dir`), and the native git client doing the first copy as a reference. The repositories are served by `git http-backend` on the loopback, so the figures are the cost of the git engine, not of a network. It needs `git` and builds a synthetic repository (`GITLAB_SYNC_BENCH_COMMITS` commits, 1500 by default); set `GITLAB_SYNC_BENCH_REPO` to a bare repository to measure that one instead. The benchmarks are behind the `bench` build tag, so `make test` does not run them.
+
+`test/e2e/features/steady_state.feature` holds the other half: the API request budget of a run over an unchanged mapping. A change that needs more requests has to raise a budget there, on purpose.
+
 ## Running e2e tests
 
 The end-to-end tests run the real `gitlab-sync` binary against a **real GitLab Community Edition**, never against a model of it. They are written in Gherkin and run by [godog](https://github.com/cucumber/godog).

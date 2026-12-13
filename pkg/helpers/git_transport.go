@@ -75,13 +75,19 @@ type idleTimeoutConn struct {
 func (c *idleTimeoutConn) Read(buffer []byte) (int, error) {
 	c.extendDeadline()
 
-	return c.Conn.Read(buffer) //nolint:wrapcheck // transparent wrapper, the error is the connection's own
+	read, err := c.Conn.Read(buffer)
+	gitStats.bytesReceived.Add(int64(read))
+
+	return read, err //nolint:wrapcheck // transparent wrapper, the error is the connection's own
 }
 
 func (c *idleTimeoutConn) Write(buffer []byte) (int, error) {
 	c.extendDeadline()
 
-	return c.Conn.Write(buffer) //nolint:wrapcheck // transparent wrapper, the error is the connection's own
+	written, err := c.Conn.Write(buffer)
+	gitStats.bytesSent.Add(int64(written))
+
+	return written, err //nolint:wrapcheck // transparent wrapper, the error is the connection's own
 }
 
 func (c *idleTimeoutConn) extendDeadline() {

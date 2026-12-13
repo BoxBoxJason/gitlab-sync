@@ -72,6 +72,14 @@ e2e: deps
 	$(GO) tool covdata textfmt -i=codequality/e2e-cover -o codequality/e2e-coverage.out
 	@echo "End-to-end report: codequality/e2e-tests.xml, coverage: codequality/e2e-coverage.out"
 
+# Git engine benchmarks (test/bench): needs git and git http-backend. BENCH selects the
+# benchmarks (default: all), BENCHTIME how long each one runs.
+BENCH ?= .
+BENCHTIME ?= 3x
+
+bench: deps
+	$(GO) test -tags bench -run '^$$' -bench '$(BENCH)' -benchtime $(BENCHTIME) -benchmem ./test/bench/
+
 # Scan dependencies and stdlib for known vulnerabilities (govulncheck).
 vuln: deps
 	@command -v govulncheck >/dev/null 2>&1 || { echo "Installing govulncheck..."; go install golang.org/x/vuln/cmd/govulncheck@$(govulncheck_version); }
@@ -114,4 +122,4 @@ otel-logs:
 	$(OTEL_COMPOSE) logs -f
 
 # Phony targets
-.PHONY: deps build lint dependency-check test e2e vuln docs-generate docs docs-serve package otel-up otel-down otel-logs
+.PHONY: deps build lint dependency-check test bench e2e vuln docs-generate docs docs-serve package otel-up otel-down otel-logs

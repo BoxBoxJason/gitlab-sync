@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
@@ -19,6 +20,7 @@ const (
 )
 
 // mirroringInstances is the pair of GitLab instances taking part in a mirroring run.
+// When the connection to either fails, it still holds them, for the run summary.
 type mirroringInstances struct {
 	source      *GitlabInstance
 	destination *GitlabInstance
@@ -32,7 +34,7 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 
 	apiSlots := sharedAPISlots(gitlabMirrorArgs.SourceGitlabURL, gitlabMirrorArgs.DestinationGitlabURL, gitlabMirrorArgs.APIConcurrency)
 
-	sourceGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
+	sourceGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
 		GitlabURL:      gitlabMirrorArgs.SourceGitlabURL,
 		GitlabToken:    gitlabMirrorArgs.SourceGitlabToken,
 		Role:           RoleSource,
@@ -52,7 +54,7 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		destinationGitlabSize = InstanceSizeBig
 	}
 
-	destinationGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
+	destinationGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
 		GitlabURL:      gitlabMirrorArgs.DestinationGitlabURL,
 		GitlabToken:    gitlabMirrorArgs.DestinationGitlabToken,
 		Role:           RoleDestination,
@@ -67,7 +69,16 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		return mirroringInstances{}, err
 	}
 
-	return mirroringInstances{source: sourceGitlabInstance, destination: destinationGitlabInstance}, nil
+	// Built, they count their requests from here on: kept even when the
+	// connection fails, so the run summary reports what it sent.
+	instances := mirroringInstances{source: sourceGitlabInstance, destination: destinationGitlabInstance}
+
+	err = sourceGitlabInstance.identify(gitlabMirrorArgs.SourceGitlabToken)
+	if err == nil {
+		err = destinationGitlabInstance.identify(gitlabMirrorArgs.DestinationGitlabToken)
+	}
+
+	return instances, err
 }
 
 func setPullMirrorAvailability(destinationGitlabInstance *GitlabInstance, gitlabMirrorArgs *mirrorcfg.ParserArgs) error {
@@ -154,11 +165,18 @@ func fetchInitialData(
 func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 	zap.L().Info("Starting GitLab mirroring process", zap.String(RoleSource, gitlabMirrorArgs.SourceGitlabURL), zap.String(RoleDestination, gitlabMirrorArgs.DestinationGitlabURL))
 
+	started := time.Now()
+
 	// The fetch phase covers the connection to both instances and the fetch of
 	// their groups and projects. It is not recorded when the run stops early.
 	endFetchPhase := telemetry.TimePhase(telemetry.PhaseFetch)
 
 	instances, err := createMirroringInstances(gitlabMirrorArgs)
+
+	// Logged however the run ends, early stops included (a failed connection
+	// too): the requests they made count as well.
+	defer logRunSummary(started, instances.source, instances.destination)
+
 	if err != nil {
 		helpers.ReportBlocking(err)
 
@@ -200,23 +218,7 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 
 	zap.L().Debug("Fully Computed Mirror Mapping", zap.Any("MirrorMapping", gitlabMirrorArgs.MirrorMapping))
 
-	// In case of dry run, simply print the groups and projects that would be created or updated
-	if gitlabMirrorArgs.DryRun {
-		telemetry.RunPhase(telemetry.PhaseDryRun, func() {
-			destinationGitlabInstance.DryRun(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
-		})
-
-		return
-	}
-
-	// Create groups and projects in the destination GitLab instance (Groups must be created before projects)
-	telemetry.RunPhase(telemetry.PhaseGroups, func() {
-		destinationGitlabInstance.CreateGroups(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
-	})
-
-	telemetry.RunPhase(telemetry.PhaseProjects, func() {
-		destinationGitlabInstance.CreateProjects(sourceGitlabInstance, gitlabMirrorArgs.MirrorMapping)
-	})
+	runMirroringPhases(instances, gitlabMirrorArgs)
 }
 
 // mirrorFilters holds the project and group paths to fetch on each side of the mirroring.

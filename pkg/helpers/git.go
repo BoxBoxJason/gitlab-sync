@@ -163,6 +163,8 @@ func cloneBareMirror(path, sourceURL string, pullAuth transport.AuthMethod) (*gi
 		Auth:   pullAuth,
 	}
 
+	gitStats.clones.Add(1)
+
 	repo, err := git.PlainClone(path, true, cloneOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to clone source repository locally: %w", err)
@@ -198,6 +200,8 @@ func pushMirror(repo *git.Repository, destinationURL string, pushAuth transport.
 	}
 
 	start := time.Now()
+
+	gitStats.pushes.Add(1)
 
 	err = remote.Push(pushOpts)
 	if errors.Is(err, git.NoErrAlreadyUpToDate) {

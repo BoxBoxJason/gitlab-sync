@@ -173,3 +173,33 @@ func TestMirrorGenericPackageAssetUnreadableSourceDeletesNothing(t *testing.T) {
 		t.Errorf("nothing may be deleted when the source cannot be read, got links %v and files %v", deletedLinks, deletedFiles)
 	}
 }
+
+func TestNoLinkIsCreatedToAMissingPackageFile(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
+	helpers.ResetReported()
+	t.Cleanup(helpers.ResetReported)
+
+	s := newReleaseAssetsTestServers(t)
+	s.sourceFileMissing = true
+	s.sourcePackageFiles = "[]"
+	s.serveSourceFiles()
+	s.setDestinationPackage("app", "1.0.0", 20, `[{"id": 200, "file_name": "app-linux.tar.gz", "size": 1}]`)
+
+	release := &gitlab.Release{
+		TagName: "v1.0.0",
+		Assets: gitlab.ReleaseAssets{Links: []*gitlab.ReleaseLink{{
+			ID:   1,
+			Name: "app-linux",
+			URL:  fmt.Sprintf("%sapi/v4/projects/%d/packages/generic/app/1.0.0/app-linux.tar.gz", s.sourceRoot(), testProject.ID),
+		}}},
+	}
+
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, nil, nil)
+
+	if links := s.linksByName(); len(links) != 0 {
+		t.Errorf("created links to a missing file: %v", links)
+	}
+
+	if code := helpers.ExitCode(); code != helpers.ExitOK {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}

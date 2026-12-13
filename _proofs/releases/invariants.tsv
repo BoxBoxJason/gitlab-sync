@@ -3,3 +3,5 @@ package-component-safe	proven	internal/mirroring/release_assets_plan.go	sanitize
 referenced-files-survive	proven	internal/mirroring/release_assets.go	deleteLinkedPackageFile	584a27da2cab55ea	Stale link cleanup never deletes a file a source link is copied to.
 versions-are-distinct	proven	internal/mirroring/release_assets_plan.go	releaseAssetVersion	45bb276f573cb6cd	The assets of distinct tags are stored under distinct package versions.
 file-names-are-unique	proven	internal/mirroring/release_assets_plan.go	claimFileName	1b90000efc6e1e43	The files copied for the links of a release have distinct names.
+link-has-a-file	proven	internal/mirroring/release_assets.go	mirrorGenericPackageAsset	d88a07550329ca63	A release link is only created or updated towards a package file the destination holds.
+link-has-a-file	proven	internal/mirroring/release_assets.go	syncGenericPackageFile	86833ed97014b89a	It says a copy exists only when it matched or was just uploaded.

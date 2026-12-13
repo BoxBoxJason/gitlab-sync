@@ -3,3 +3,5 @@ push-converges	proven	pkg/helpers/git_uptodate.go	refsInSync	27626e83f0b3da55	A 
 push-converges	proven	pkg/helpers/git_refs.go	staleDestinationRefs	3a611af836e21692	Only branches and tags the source lacks are deleted, never the default branch.
 push-converges	proven	pkg/helpers/git_uptodate.go	fetchRefSpecs	681daca3c4fba08a	The narrowed fetch brings every ref a push carries.
 push-batches-preserve-refspecs	proven	pkg/helpers/git_transfer.go	refSpecBatches	b86fffeac5d7da88	Batches concatenate to the input, none is empty, and only a single refspec may exceed the limit.
+emptied-source-is-never-mirrored	proven	pkg/helpers/git.go	pushMirror	b1b63dfb846fda02	Nothing is pushed or deleted for a source without branch or tag.
+emptied-source-is-never-mirrored	proven	pkg/helpers/git_transfer.go	refuseEmptiedSource	eec40bed107193cc	Only a branch or a tag makes a source worth mirroring.

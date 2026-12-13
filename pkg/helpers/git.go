@@ -179,8 +179,16 @@ func reportUpToDate(destinationURL string) {
 // pushOptions.KeepStaleRefs is set, deletes the destination branches and tags
 // that are not held locally, so the destination ends up an exact copy of what
 // was cloned or fetched. pushOptions also decides the push options it carries
-// (see MirrorPushOptions.gitOptions).
+// (see MirrorPushOptions.gitOptions). A repo without any branch or tag is
+// refused: mirroring an emptied source would delete the destination ones.
+//
+//proof:git/emptied-source-is-never-mirrored
 func pushMirror(repo *git.Repository, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
+	err := refuseEmptiedSource(repo, destinationURL)
+	if err != nil {
+		return err
+	}
+
 	zap.L().Debug("Pushing to destination repository", zap.String("destinationURL", destinationURL))
 
 	remote := git.NewRemote(repo.Storer, &config.RemoteConfig{

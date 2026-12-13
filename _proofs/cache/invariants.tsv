@@ -5,3 +5,5 @@ lock-excludes	model-checked	pkg/helpers/gitcache_lock.go	acquireFileLock	f676218
 lock-excludes	model-checked	pkg/helpers/gitcache_lock_unix.go	lockFile	aae0b6c27b187025	The lock is exclusive and owned by the open file.
 lock-excludes	model-checked	pkg/helpers/gitcache_lock_windows.go	lockFile	e61fd0399347c1ec	The lock is exclusive and owned by the open file.
 lock-excludes	model-checked	pkg/helpers/gitcache_lock.go	release	a3e09caa7ba80ab6	A released lock is free at once.
+prune-removes-only-entries	proven	pkg/helpers/gitcache.go	entries	3de6ef7ec7f72377	Prune only removes directories the cache marked as its own.
+prune-removes-only-entries	proven	pkg/helpers/gitcache.go	isCacheEntry	508a479d6dec090d	The marks are the last used file and the lock file of an entry.

@@ -165,8 +165,10 @@ func (c *GitCache) mirrorRepo(sourceURL, destinationURL string, pullAuth, pushAu
 //                                  PRUNING                                 //
 // ===========================================================================
 
-// entries lists the cache entries, that is every *.git directory below the cache
-// root. It never descends into an entry.
+// entries lists the cache entries below the cache root (see isCacheEntry). It
+// never descends into an entry.
+//
+//proof:cache/prune-removes-only-entries
 func (c *GitCache) entries() []string {
 	var repoPaths []string
 
@@ -177,7 +179,7 @@ func (c *GitCache) entries() []string {
 			return nil
 		}
 
-		if !entry.IsDir() || !strings.HasSuffix(entry.Name(), cacheRepoSuffix) {
+		if !entry.IsDir() || !strings.HasSuffix(entry.Name(), cacheRepoSuffix) || !isCacheEntry(path) {
 			return nil
 		}
 
@@ -190,6 +192,22 @@ func (c *GitCache) entries() []string {
 	}
 
 	return repoPaths
+}
+
+// isCacheEntry reports whether the cache made the directory at path: it holds the
+// last used marker, or has the lock file of an entry next to it. Other *.git
+// directories, such as the one of a checkout, are not the cache's to remove.
+//
+//proof:cache/prune-removes-only-entries
+func isCacheEntry(path string) bool {
+	for _, mark := range []string{filepath.Join(path, lastUsedFileName), path + cacheLockSuffix} {
+		_, err := os.Stat(mark)
+		if err == nil {
+			return true
+		}
+	}
+
+	return false
 }
 
 // pruneEntry removes a single expired entry.

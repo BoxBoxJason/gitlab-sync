@@ -95,7 +95,7 @@ gitlab-sync \
   operating system file lock, released as soon as its holder exits: a shared volume must
   support file locks. The empty `.lock` files stay in the cache directory.
 - Entries that go unused for longer than `--cache-max-age` are removed at the start of a
-  run. A run that finds the destination up to date counts as a use, although it does not
+  run. Only directories the cache created are removed. A run that finds the destination up to date counts as a use, although it does not
   refresh the entry. Pass `--cache-max-age 0` to keep them forever and manage the directory yourself.
 - The option is ignored on a premium destination, which uses pull mirroring and never
   clones anything locally.

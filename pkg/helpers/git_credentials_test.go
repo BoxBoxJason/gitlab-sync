@@ -21,6 +21,10 @@ func TestURLWithCredentials(t *testing.T) {
 		t.Errorf("Redact left the secret in %q", got)
 	}
 
+	if got := withCredentials.Redact("cannot clone " + withCredentials.URL()); strings.Contains(got, "s3cr") {
+		t.Errorf("Redact left the escaped secret in %q", got)
+	}
+
 	anonymous, err := URLWithCredentials("https://source.example/team/app.git", nil)
 	if err != nil || anonymous.URL() != "https://source.example/team/app.git" {
 		t.Errorf("URLWithCredentials without credentials = %q, %v, want the URL as is", anonymous.URL(), err)

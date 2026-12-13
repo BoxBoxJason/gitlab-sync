@@ -26,6 +26,8 @@ type fakeImports struct {
 	mu       sync.Mutex
 	// refuseImports answers a creation with an import URL with a 422.
 	refuseImports bool
+	// refuseDeletions answers a deletion with a 403.
+	refuseDeletions bool
 }
 
 func (f *fakeImports) record(request string) {
@@ -92,6 +94,13 @@ func (f *fakeImports) install(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("DELETE /api/v4/projects/{id}", func(w http.ResponseWriter, r *http.Request) {
 		f.record("DELETE " + r.URL.RawQuery)
+
+		if f.refuseDeletions {
+			writeJSONResponse(w, http.StatusForbidden, `{"message": "403 Forbidden"}`)
+
+			return
+		}
+
 		w.WriteHeader(http.StatusAccepted)
 	})
 	mux.HandleFunc("GET /api/v4/projects/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -182,6 +191,27 @@ func TestCreateDestinationProjectReplacesAFailedImport(t *testing.T) {
 	}
 }
 
+func TestCreateDestinationProjectKeepsAFailedImportItCannotDelete(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeImports{statuses: []string{"failed"}, refuseDeletions: true}
+	instance := newImportTest(t, fake)
+
+	project, err := instance.createDestinationProject(&gitlab.CreateProjectOptions{Name: new("app")}, importedSource)
+	if err != nil {
+		t.Fatalf("createDestinationProject: %v", err)
+	}
+
+	if project.ImportStatus != "failed" || instance.importingRepository(project) {
+		t.Errorf("import status = %q, want the failed import kept for the mirroring", project.ImportStatus)
+	}
+
+	want := "POST /projects import=true,GET /import failed,DELETE "
+	if got := strings.Join(fake.requests, ","); got != want {
+		t.Errorf("requests = %s, want %s", got, want)
+	}
+}
+
 func TestCreateDestinationProjectLeavesALongImportRunning(t *testing.T) {
 	t.Parallel()
 
@@ -232,5 +262,20 @@ func TestMirrorProjectGitSkipsRunningImports(t *testing.T) {
 	err := instance.MirrorProjectGit(instance, importedSource, &gitlab.Project{ID: 1, PathWithNamespace: "copy/app", ImportStatus: importStarted}, nil)
 	if err != nil {
 		t.Errorf("MirrorProjectGit: %v", err)
+	}
+}
+
+func TestImportingRepositoryIgnoresPullMirrors(t *testing.T) {
+	t.Parallel()
+
+	instance := &GitlabInstance{}
+
+	if !instance.importingRepository(&gitlab.Project{ImportStatus: importStarted}) {
+		t.Error("a project still importing is not taken for one")
+	}
+
+	// The import status of a pull mirror tracks its updates.
+	if instance.importingRepository(&gitlab.Project{ImportStatus: importStarted, Mirror: true}) {
+		t.Error("a pull mirror being updated is taken for a project still importing")
 	}
 }

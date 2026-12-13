@@ -18,6 +18,8 @@ var errNotBasicAuth = errors.New("only a username and password (or token) can be
 type CredentialURL struct {
 	url    string
 	secret string
+	// escapedSecret is secret as the URL carries it, percent-encoded.
+	escapedSecret string
 }
 
 // URLWithCredentials returns rawURL carrying the credentials auth would send
@@ -46,7 +48,9 @@ func URLWithCredentials(rawURL string, auth transport.AuthMethod) (CredentialURL
 
 	parsed.User = url.UserPassword(user, password)
 
-	return CredentialURL{url: parsed.String(), secret: password}, nil
+	_, escapedSecret, _ := strings.Cut(parsed.User.String(), ":")
+
+	return CredentialURL{url: parsed.String(), secret: password, escapedSecret: escapedSecret}, nil
 }
 
 // URL returns the URL with its credentials.
@@ -60,5 +64,10 @@ func (c CredentialURL) Redact(text string) string {
 		return text
 	}
 
-	return strings.ReplaceAll(text, c.secret, "REDACTED")
+	text = strings.ReplaceAll(text, c.secret, "REDACTED")
+	if c.escapedSecret != "" {
+		text = strings.ReplaceAll(text, c.escapedSecret, "REDACTED")
+	}
+
+	return text
 }

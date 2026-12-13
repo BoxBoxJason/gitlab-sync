@@ -3,6 +3,7 @@ package mirroring
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
@@ -30,6 +31,9 @@ type repositoryImport struct {
 const (
 	importTimeout      = 30 * time.Minute
 	importPollInterval = 5 * time.Second
+	// importDeletionTimeout bounds the wait for the removal of the project of a
+	// failed import, which must free its path before it is created again.
+	importDeletionTimeout = 2 * time.Minute
 )
 
 // Import statuses, as the REST and GraphQL APIs report them.
@@ -56,6 +60,13 @@ func newRepositoryImport(source, destination *GitlabInstance, args *mirrorcfg.Pa
 // repository of project, which must then be left alone.
 func importInProgress(project *gitlab.Project) bool {
 	return project.ImportStatus == importScheduled || project.ImportStatus == importStarted
+}
+
+// importingRepository tells whether the destination is still importing the
+// repository of project, whose git mirroring is then skipped (see
+// MirrorProjectGit). A pull mirror reports its updates as imports, and is not.
+func (g *GitlabInstance) importingRepository(project *gitlab.Project) bool {
+	return !g.PullMirrorAvailable && !project.Mirror && importInProgress(project)
 }
 
 // createDestinationProject creates the project args describe, importing the repository
@@ -110,9 +121,17 @@ func (g *GitlabInstance) createImportedProject(args *gitlab.CreateProjectOptions
 	case importInProgress(project):
 		helpers.ReportNonBlocking(fmt.Errorf("the destination is still importing the repository of %s after %s, a later run mirrors it once the import is over", project.PathWithNamespace, g.repositoryImport.timeout))
 	default:
-		g.discardProject(project)
+		failure := fmt.Errorf("%w (%s): %s", errImportFailed, outcome.status, importURL.Redact(outcome.failure))
 
-		return nil, fmt.Errorf("%w (%s): %s", errImportFailed, outcome.status, importURL.Redact(outcome.failure))
+		// A project that cannot be deleted (a creator without the Owner role)
+		// still holds the path: it is kept, and filled like any other.
+		if !g.discardProject(project) {
+			zap.L().Warn("Keeping the project of a failed import, copying its repository instead", zap.String("project", project.PathWithNamespace), zap.Error(failure))
+
+			return project, nil
+		}
+
+		return nil, failure
 	}
 
 	return project, nil
@@ -151,22 +170,48 @@ func (g *GitlabInstance) awaitImport(project *gitlab.Project) importOutcome {
 // import into, so it can be created again without import. It is marked for
 // deletion, which frees its path, then removed for good; when only the first
 // step succeeds, GitLab removes it at the end of its retention period.
-func (g *GitlabInstance) discardProject(project *gitlab.Project) {
+//
+// It returns false when the project could not be deleted at all.
+func (g *GitlabInstance) discardProject(project *gitlab.Project) bool {
 	_, err := g.Gitlab.Projects.DeleteProject(project.ID, nil)
 	if err != nil {
 		helpers.ReportNonBlocking(fmt.Errorf("failed to delete project %s after its failed import: %w", project.PathWithNamespace, err))
 
-		return
+		return false
 	}
 
 	marked, _, err := g.Gitlab.Projects.GetProject(project.ID, nil)
 	if err != nil {
 		// Already gone: the instance deletes projects right away.
-		return
+		return true
 	}
 
 	_, err = g.Gitlab.Projects.DeleteProject(project.ID, &gitlab.DeleteProjectOptions{FullPath: &marked.PathWithNamespace, PermanentlyRemove: new(true)})
 	if err != nil {
 		zap.L().Warn("The project of a failed import is marked for deletion, GitLab removes it at the end of the retention period", zap.String("project", marked.PathWithNamespace), zap.Error(err))
 	}
+
+	// Without delayed deletion (or before GitLab renamed the projects it marks),
+	// the path is only freed once a background job removed the project.
+	if marked.PathWithNamespace == project.PathWithNamespace {
+		g.awaitDeletion(project)
+	}
+
+	return true
+}
+
+// awaitDeletion waits, up to importDeletionTimeout, for project to be gone.
+func (g *GitlabInstance) awaitDeletion(project *gitlab.Project) {
+	deadline := time.Now().Add(importDeletionTimeout)
+
+	for time.Now().Before(deadline) {
+		_, response, err := g.Gitlab.Projects.GetProject(project.ID, nil)
+		if err != nil && response != nil && response.StatusCode == http.StatusNotFound {
+			return
+		}
+
+		time.Sleep(g.repositoryImport.pollInterval)
+	}
+
+	zap.L().Warn("The project of a failed import is still being deleted, its creation without import may fail", zap.String("project", project.PathWithNamespace))
 }

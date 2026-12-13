@@ -79,7 +79,8 @@ func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabIns
 	// Wait for git duplication and the attribute/avatar/optional tasks to finish
 	waitGroup.Wait()
 
-	if helpers.Deref(copyOptions.MirrorReleases, false) {
+	// The tags of a repository still being imported are not there yet.
+	if helpers.Deref(copyOptions.MirrorReleases, false) && !g.importingRepository(dstProj) {
 		g.MirrorReleases(sourceGitlabInstance, srcProj, dstProj, releasesOptions)
 	}
 
@@ -199,7 +200,17 @@ func (g *GitlabInstance) SyncProjectAttributes(sourceProject, destinationProject
 
 	gitlabEditOptions := &gitlab.EditProjectOptions{}
 
-	missmatched := syncStandardProjectAttributes(sourceProject, destinationProject, gitlabEditOptions)
+	// GitLab refuses a default branch the repository does not hold yet, which
+	// is the case while the destination is still importing it: compared
+	// without one, the source leaves it alone.
+	compared := sourceProject
+	if g.importingRepository(destinationProject) {
+		withoutDefaultBranch := *sourceProject
+		withoutDefaultBranch.DefaultBranch = ""
+		compared = &withoutDefaultBranch
+	}
+
+	missmatched := syncStandardProjectAttributes(compared, destinationProject, gitlabEditOptions)
 	if g.PullMirrorAvailable && syncMirrorProjectAttributes(destinationProject, copyOptions, gitlabEditOptions) {
 		missmatched = true
 	}

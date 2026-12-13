@@ -91,8 +91,9 @@ gitlab-sync \
 - A cache entry that cannot be opened or refreshed is thrown away and cloned again, so a
   run interrupted halfway never poisons the following ones.
 - Entries are locked while in use, both between the goroutines of one run and between
-  concurrent runs (parallel CI jobs sharing a volume, an overlapping cron). A lock left
-  behind by a run that died is detected and broken automatically.
+  concurrent runs (parallel CI jobs sharing a volume, an overlapping cron). The lock is an
+  operating system file lock, released as soon as its holder exits: a shared volume must
+  support file locks. The empty `.lock` files stay in the cache directory.
 - Entries that go unused for longer than `--cache-max-age` are removed at the start of a
   run. A run that finds the destination up to date counts as a use, although it does not
   refresh the entry. Pass `--cache-max-age 0` to keep them forever and manage the directory yourself.

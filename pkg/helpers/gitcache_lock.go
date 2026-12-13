@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"time"
 
@@ -78,20 +77,18 @@ func (c *GitCache) acquireLock(repoPath string, timeout time.Duration) (func(), 
 	}, nil
 }
 
-// fileLock is an advisory cross-process lock materialised by an exclusively
-// created file. Its modification time is refreshed while it is held, so a lock
-// left behind by a run that died can be told apart from one a long clone is
-// still legitimately using.
+// fileLock is an advisory cross-process lock held on an open file. The operating
+// system releases it when the holder exits, however it exits. The file itself
+// stays in the cache: removing it would let two runs lock two different files.
 type fileLock struct {
-	stop chan struct{}
-	done chan struct{}
-	path string
+	file *os.File
 }
 
-// acquireFileLock creates the lock file at path, waiting up to timeout for a
-// concurrent holder to release it. errLockBusy is returned when it stays held.
+// acquireFileLock locks the file at path, creating it when needed, and waits up
+// to timeout for another holder to release it. errLockBusy is returned when it
+// stays held.
 //
-//proof:cache/lock-excludes-without-crash
+//proof:cache/lock-excludes
 func acquireFileLock(path string, timeout time.Duration) (*fileLock, error) {
 	parent := filepath.Dir(path)
 
@@ -100,135 +97,54 @@ func acquireFileLock(path string, timeout time.Duration) (*fileLock, error) {
 		return nil, fmt.Errorf("failed to create the cache directory %q: %w", parent, err)
 	}
 
+	//nolint:gosec // the path is the operator's own cache directory, and nothing is read from the file
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, cacheFilePermission)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open the cache lock file %q: %w", path, err)
+	}
+
 	deadline := time.Now().Add(timeout)
 
 	for {
-		lock, lockErr := createLockFile(path)
-
-		switch {
-		case lockErr == nil:
-			return lock, nil
-		case !errors.Is(lockErr, errLockHeld):
-			return nil, lockErr
-		default:
+		err = lockFile(file)
+		if err == nil {
+			return &fileLock{file: file}, nil
 		}
 
-		// The holder stopped refreshing the lock: it is gone, take over.
-		if breakStaleLock(path) {
-			continue
-		}
+		if errors.Is(err, errLockHeld) {
+			if time.Now().Before(deadline) {
+				time.Sleep(lockPollInterval)
 
-		if !time.Now().Before(deadline) {
-			return nil, errLockBusy
-		}
-
-		time.Sleep(lockPollInterval)
-	}
-}
-
-// createLockFile creates the lock file exclusively, returning errLockHeld when
-// another run got there first.
-func createLockFile(path string) (*fileLock, error) {
-	//nolint:gosec // the path is the operator's own cache directory, and the lock is created, never read back
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, cacheFilePermission)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil, errLockHeld
-		}
-
-		return nil, fmt.Errorf("failed to create the cache lock file %q: %w", path, err)
-	}
-
-	// The owner is written for the benefit of whoever inspects a stuck cache; it
-	// is not read back, so a failure here does not invalidate the lock.
-	_, err = file.WriteString(strconv.Itoa(os.Getpid()) + "\n")
-	if err != nil {
-		zap.L().Debug("Failed to write the cache lock owner", zap.String("path", path), zap.Error(err))
-	}
-
-	err = file.Close()
-	if err != nil {
-		zap.L().Debug("Failed to close the cache lock file", zap.String("path", path), zap.Error(err))
-	}
-
-	return startFileLock(path), nil
-}
-
-// breakStaleLock removes a lock file whose owner stopped refreshing it, which
-// means the run holding it died. It reports whether the lock was removed.
-//
-// The lock is renamed before being removed: rename is atomic, so two runs racing
-// to break the same stale lock cannot both conclude they won it.
-func breakStaleLock(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		// The lock vanished on its own; retrying immediately is the right move.
-		return errors.Is(err, os.ErrNotExist)
-	}
-
-	if time.Since(info.ModTime()) < lockStaleAfter {
-		return false
-	}
-
-	stalePath := path + cacheStaleLockSuffix + "." + strconv.Itoa(os.Getpid())
-
-	err = os.Rename(path, stalePath)
-	if err != nil {
-		// Another run broke it first, or replaced it with its own lock.
-		return false
-	}
-
-	zap.L().Warn("Broke a stale git cache lock", zap.String("path", path), zap.Time("lastRefresh", info.ModTime()))
-
-	err = os.Remove(stalePath)
-	if err != nil {
-		zap.L().Warn("Failed to remove a broken git cache lock", zap.String("path", stalePath), zap.Error(err))
-	}
-
-	return true
-}
-
-// startFileLock begins refreshing a freshly created lock file.
-func startFileLock(path string) *fileLock {
-	lock := &fileLock{
-		path: path,
-		stop: make(chan struct{}),
-		done: make(chan struct{}),
-	}
-
-	go lock.refresh()
-
-	return lock
-}
-
-// refresh keeps the lock file's modification time current, so a concurrent run
-// does not mistake a long clone for a crashed one.
-func (l *fileLock) refresh() {
-	defer close(l.done)
-
-	ticker := time.NewTicker(lockHeartbeatInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-l.stop:
-			return
-		case now := <-ticker.C:
-			err := os.Chtimes(l.path, now, now)
-			if err != nil {
-				zap.L().Debug("Failed to refresh the cache lock", zap.String("path", l.path), zap.Error(err))
+				continue
 			}
+
+			err = errLockBusy
+		} else {
+			err = fmt.Errorf("failed to lock the cache lock file %q: %w", path, err)
 		}
+
+		closeLockFile(file)
+
+		return nil, err
 	}
 }
 
-// release stops the heartbeat and removes the lock file.
+// release unlocks and closes the file. Unlocking first matters: a child process
+// being started shares the open file until it execs.
+//
+//proof:cache/lock-excludes
 func (l *fileLock) release() {
-	close(l.stop)
-	<-l.done
+	err := unlockFile(l.file)
+	if err != nil {
+		zap.L().Warn("Failed to unlock the cache lock file", zap.String("path", l.file.Name()), zap.Error(err))
+	}
 
-	err := os.Remove(l.path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		zap.L().Warn("Failed to remove the cache lock", zap.String("path", l.path), zap.Error(err))
+	closeLockFile(l.file)
+}
+
+func closeLockFile(file *os.File) {
+	err := file.Close()
+	if err != nil {
+		zap.L().Warn("Failed to close the cache lock file", zap.String("path", file.Name()), zap.Error(err))
 	}
 }

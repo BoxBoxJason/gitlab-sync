@@ -92,6 +92,8 @@ func (g *GitlabInstance) FetchAndProcessProjectsSmallInstance(projectFilters, gr
 }
 
 // FetchAllProjectsSmallInstance retrieves all projects from the small GitLab instance.
+//
+//proof:listings/every-page-is-read
 func (g *GitlabInstance) FetchAllProjectsSmallInstance() ([]*gitlab.Project, error) {
 	zap.L().Debug("Fetching all projects from GitLab instance", zap.String(RoleKey, g.Role))
 
@@ -115,7 +117,7 @@ func (g *GitlabInstance) FetchAllProjectsSmallInstance() ([]*gitlab.Project, err
 
 		allProjects = append(allProjects, projects...)
 
-		if resp.CurrentPage >= resp.TotalPages {
+		if resp.NextPage == 0 {
 			break
 		}
 
@@ -194,6 +196,8 @@ func (g *GitlabInstance) FetchAndProcessProjectsBigInstance(projectFilters map[s
 }
 
 // FetchAndProcessGroupProjects retrieves all projects from the group and processes them to store in the instance cache.
+//
+//proof:listings/every-page-is-read
 func (g *GitlabInstance) FetchAndProcessGroupProjects(group *gitlab.Group, fetchOriginPath string, mirrorMapping *mirrorcfg.MirrorMapping, wg *sync.WaitGroup) {
 	defer wg.Done()
 
@@ -219,7 +223,7 @@ func (g *GitlabInstance) FetchAndProcessGroupProjects(group *gitlab.Group, fetch
 				g.storeProject(project, closestMappedGroup(project.PathWithNamespace, fetchOriginPath, mirrorMapping), mirrorMapping)
 			}
 
-			if resp.CurrentPage >= resp.TotalPages {
+			if resp.NextPage == 0 {
 				break
 			}
 

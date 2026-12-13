@@ -1,0 +1,6 @@
+# id	status	file	function	hash	statement
+every-page-is-read	proven	internal/mirroring/projects_fetch.go	FetchAllProjectsSmallInstance	7374b8e3f33c0fa8	A paginated listing is read to its last page, whatever total the server reports.
+every-page-is-read	proven	internal/mirroring/projects_fetch.go	FetchAndProcessGroupProjects	6d6aa3ba7d0fef99	A paginated listing is read to its last page, whatever total the server reports.
+every-page-is-read	proven	internal/mirroring/groups_fetch.go	FetchAllGroupsSmallInstance	09b328196a6e291b	A paginated listing is read to its last page, whatever total the server reports.
+every-page-is-read	proven	internal/mirroring/groups_fetch.go	FetchAndProcessGroupSubgroups	14ed50d15e01d878	A paginated listing is read to its last page, whatever total the server reports.
+every-page-is-read	proven	internal/mirroring/releases.go	FetchProjectReleases	e5fb462172ee0c01	A paginated listing is read to its last page, whatever total the server reports.

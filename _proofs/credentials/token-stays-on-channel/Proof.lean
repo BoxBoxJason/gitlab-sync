@@ -3,7 +3,8 @@ A redirected request keeps the instance token only on the host of the first
 request, and never over plain http when the first request used https.
 
 Model: hosts are compared already case-folded. `keeps` is `sameSecureChannel`,
-evaluated by `net/http` for every hop against the first request.
+evaluated by `net/http` for every hop against the first request. The download
+scope only removes the token from more requests.
 -/
 
 inductive Scheme where

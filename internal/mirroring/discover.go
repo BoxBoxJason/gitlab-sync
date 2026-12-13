@@ -178,7 +178,7 @@ type graphQLGroupPage struct {
 // discoverGroup reads the group at fullPath with its descendant groups and
 // projects into found. A group that does not exist is left out.
 func (g *GitlabInstance) discoverGroup(fullPath string, found *discovery) error {
-	variables := map[string]any{"fullPath": fullPath, "projects": true, "groups": true}
+	variables := map[string]any{"fullPath": fullPath, projectsSegment: true, "groups": true}
 
 	for first := true; ; first = false {
 		data, err := graphQLQuery[groupDiscoveryData](g, groupDiscoveryQuery, variables)

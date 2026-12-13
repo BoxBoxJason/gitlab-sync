@@ -122,7 +122,7 @@ Feature: mirror_release_assets
     And the destination project "mirror/app" contains the release "v1"
 
   Scenario: a missing file of the source does not stop the other assets
-    Given the source project "team/app" release "v1" has the link "gone" to "{source_url}/uploads/-/system/gone.txt"
+    Given the source project "team/app" release "v1" has the link "gone" to "{source_url}/{source}/team/app/uploads/0123456789abcdef0123456789abcdef/gone.txt"
     And the source project "team/app" release "v1" has the link "docs" to "https://example.com/docs.pdf"
     When I run gitlab-sync
     Then the exit code is not 0

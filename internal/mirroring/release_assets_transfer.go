@@ -1,6 +1,7 @@
 package mirroring
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +21,8 @@ const (
 )
 
 // stripTokenOnCrossHostRedirect removes the instance token from a redirect that
-// leaves the host of the first request, or downgrades it from https. net/http only
+// leaves the host of the first request, downgrades it from https, or leaves the
+// download scope of the request (see withDownloadScope). net/http only
 // drops Authorization and Cookie on another host (and keeps them for subdomains
 // and across schemes), while the client also sets the Private-Token header.
 //
@@ -30,7 +32,8 @@ func stripTokenOnCrossHostRedirect(req *http.Request, via []*http.Request) error
 		return errors.New("stopped after 10 redirects")
 	}
 
-	if !sameSecureChannel(via[0].URL, req.URL) {
+	inScope, scoped := req.Context().Value(downloadScopeKey{}).(func(*url.URL) bool)
+	if !sameSecureChannel(via[0].URL, req.URL) || (scoped && !inScope(req.URL)) {
 		req.Header.Del(gitlab.AccessTokenHeaderName)
 		req.Header.Del("Authorization")
 		req.Header.Del("Job-Token")
@@ -59,7 +62,7 @@ func (g *GitlabInstance) acquireAssetTransfer() func() {
 
 // downloadInstanceFile streams an arbitrary file of the instance to output, authenticated
 // with the instance token. link must point to the instance (see instanceRelativePath).
-func (g *GitlabInstance) downloadInstanceFile(link *url.URL, output io.Writer) error {
+func (g *GitlabInstance) downloadInstanceFile(link *url.URL, project *gitlab.Project, output io.Writer) error {
 	// Rebuild the URL on the configured base URL: the client refuses any other
 	// scheme / host. Redirects to other hosts drop the token (see stripTokenOnCrossHostRedirect).
 	downloadURL := g.Gitlab.BaseURL()
@@ -68,7 +71,10 @@ func (g *GitlabInstance) downloadInstanceFile(link *url.URL, output io.Writer) e
 	downloadURL.RawQuery = link.RawQuery
 	downloadURL.Fragment = ""
 
-	req, err := g.Gitlab.NewRequestToURL(http.MethodGet, downloadURL, nil, []gitlab.RequestOptionFunc{gitlab.WithHeader("Accept", "*/*")})
+	req, err := g.Gitlab.NewRequestToURL(http.MethodGet, downloadURL, nil, []gitlab.RequestOptionFunc{
+		gitlab.WithContext(withDownloadScope(context.Background(), instanceRootURL(g.Gitlab), project)),
+		gitlab.WithHeader("Accept", "*/*"),
+	})
 	if err != nil {
 		return fmt.Errorf("failed to build download request for %s: %w", downloadURL.Redacted(), err)
 	}
@@ -120,7 +126,7 @@ func (g *GitlabInstance) downloadReleaseAsset(plan *releaseAssetPlan, output io.
 		return g.downloadPackageFile(plan, output)
 	}
 
-	return g.downloadInstanceFile(plan.SourceURL, output)
+	return g.downloadInstanceFile(plan.SourceURL, plan.SourceProject, output)
 }
 
 // spooledAsset is the upload body of a release asset spooled to disk. It is an

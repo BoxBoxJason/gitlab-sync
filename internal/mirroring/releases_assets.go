@@ -40,13 +40,13 @@ func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, 
 
 	// Computed over every release, so that deleting a stale link of one release never
 	// deletes a package file another release still links to.
-	referenced := referencedPackageFiles(instanceRootURL(sourceGitlab.Gitlab), sourceReleases)
+	referenced := referencedPackageFiles(instanceRootURL(sourceGitlab.Gitlab), sourceProject, sourceReleases)
 
 	var waitGroup sync.WaitGroup
 
 	for tagName, sourceRelease := range sourceReleasesByTag {
 		waitGroup.Go(func() {
-			g.mirrorReleaseWithAssets(sourceGitlab, destinationProject, sourceRelease, existingReleases[tagName], referenced)
+			g.mirrorReleaseWithAssets(sourceGitlab, sourceProject, destinationProject, sourceRelease, existingReleases[tagName], referenced)
 		})
 	}
 
@@ -99,7 +99,7 @@ func vanishedReleases(sourceReleases, existingReleases map[string]*gitlab.Releas
 
 // mirrorReleaseWithAssets creates sourceRelease in the destination project when
 // existingRelease (its destination counterpart) is nil, then mirrors its asset links.
-func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release, referenced map[genericPackageFile]struct{}) {
+func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release, referenced map[genericPackageFile]struct{}) {
 	var existingLinks []*gitlab.ReleaseLink
 
 	if existingRelease != nil {
@@ -120,5 +120,5 @@ func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, d
 		}
 	}
 
-	g.MirrorReleaseAssets(sourceGitlab, destinationProject, sourceRelease, existingLinks, referenced)
+	g.MirrorReleaseAssets(sourceGitlab, sourceProject, destinationProject, sourceRelease, existingLinks, referenced)
 }

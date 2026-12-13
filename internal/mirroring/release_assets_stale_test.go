@@ -45,7 +45,7 @@ func TestMirrorReleaseAssetsDeletesStaleLinks(t *testing.T) { //nolint:parallelt
 		{ID: 13, Name: "external", URL: "https://example.com/app"},
 	}
 
-	s.destination.MirrorReleaseAssets(s.source, testProject2, release, existingLinks, nil)
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, existingLinks, nil)
 
 	if got := helpers.ExitCode(); got != 0 {
 		t.Fatalf("unexpected error when mirroring the assets: exit code %d", got)
@@ -74,7 +74,7 @@ func TestMirrorReleaseAssetsSharedFileIsKept(t *testing.T) { //nolint:parallelte
 	// Another release of the project still has a link copied to shared.bin.
 	referenced := map[genericPackageFile]struct{}{{Name: "release-assets", Version: "v1.0.0", FileName: "shared.bin"}: {}}
 
-	s.destination.MirrorReleaseAssets(s.source, testProject2, &gitlab.Release{TagName: "v2.0.0"}, []*gitlab.ReleaseLink{{ID: 10, Name: "shared", URL: sharedFile}}, referenced)
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, &gitlab.Release{TagName: "v2.0.0"}, []*gitlab.ReleaseLink{{ID: 10, Name: "shared", URL: sharedFile}}, referenced)
 
 	deletedLinks, deletedFiles := s.deletedLinkList(), s.deletedFileList()
 	if len(deletedLinks) != 1 || len(deletedFiles) != 0 {
@@ -127,7 +127,7 @@ func TestMirrorGenericPackageAssetSourceFileDeleted(t *testing.T) { //nolint:par
 			}
 			existingLinks := []*gitlab.ReleaseLink{{ID: 9, Name: "app-linux", URL: s.destinationPackageURL()}}
 
-			s.destination.MirrorReleaseAssets(s.source, testProject2, release, existingLinks, nil)
+			s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, existingLinks, nil)
 
 			if got := helpers.ExitCode(); got != 0 {
 				t.Fatalf("unexpected error when mirroring the asset: exit code %d", got)
@@ -164,7 +164,7 @@ func TestMirrorGenericPackageAssetUnreadableSourceDeletesNothing(t *testing.T) {
 		}}},
 	}
 
-	s.destination.MirrorReleaseAssets(s.source, testProject2, release, []*gitlab.ReleaseLink{{ID: 9, Name: "app-linux", URL: s.destinationPackageURL()}}, nil)
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, []*gitlab.ReleaseLink{{ID: 9, Name: "app-linux", URL: s.destinationPackageURL()}}, nil)
 
 	if got := helpers.ExitCode(); got == 0 {
 		t.Error("expected the unreadable source to be reported")

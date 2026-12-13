@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// releaseAssetExternal links point outside of the source instance: they are copied unchanged.
+	// releaseAssetExternal links point outside of the source project: they are copied unchanged.
 	releaseAssetExternal releaseAssetKind = iota
 	// releaseAssetGenericPackage links point to a generic package file of the source instance:
 	// the file is republished under the same package name, version and file name.
@@ -32,8 +32,10 @@ type genericPackageFile struct {
 
 // releaseAssetPlan describes how a single source release link is mirrored.
 type releaseAssetPlan struct {
-	Link            *gitlab.ReleaseLink
-	SourceURL       *url.URL
+	Link      *gitlab.ReleaseLink
+	SourceURL *url.URL
+	// SourceProject owns the file at SourceURL.
+	SourceProject   *gitlab.Project
 	Package         genericPackageFile
 	DirectAssetPath string
 	Kind            releaseAssetKind
@@ -88,7 +90,7 @@ func instanceRelativePath(root, link *url.URL) (string, bool) {
 func parseGenericPackagePath(relativePath string) (genericPackageFile, bool) {
 	segments := strings.Split(relativePath, "/")
 	if len(segments) < apiGenericPackagePathSegments ||
-		segments[0] != "api" || segments[1] != "v4" || segments[2] != "projects" ||
+		segments[0] != "api" || segments[1] != "v4" || segments[2] != projectsSegment ||
 		segments[4] != "packages" || segments[5] != "generic" {
 		return genericPackageFile{}, false
 	}
@@ -178,14 +180,16 @@ func releaseAssetBaseFileName(plan *releaseAssetPlan) string {
 }
 
 // planReleaseAssets classifies every link of a source release.
-// sourceRoot is the web root of the source instance (see instanceRootURL).
+// sourceRoot is the web root of the source instance (see instanceRootURL). A link
+// to the instance that is not a file of sourceProject (see pathInProject) is
+// external: its file is not copied.
 //
 // The files of links that are not a generic package are all stored in the same
 // package version, so their file names must be unique: when several links share a
 // file name, the one with the lowest ID keeps it and the others get their link ID
 // as a prefix. Links added to the release later get higher IDs, so the files that
 // were already mirrored keep their names across runs.
-func planReleaseAssets(sourceRoot *url.URL, release *gitlab.Release) []*releaseAssetPlan {
+func planReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, release *gitlab.Release) []*releaseAssetPlan {
 	links := slices.DeleteFunc(slices.Clone(release.Assets.Links), func(link *gitlab.ReleaseLink) bool {
 		return link == nil
 	})
@@ -206,11 +210,12 @@ func planReleaseAssets(sourceRoot *url.URL, release *gitlab.Release) []*releaseA
 		}
 
 		relativePath, onInstance := instanceRelativePath(sourceRoot, linkURL)
-		if !onInstance {
+		if !onInstance || !pathInProject(relativePath, sourceProject) {
 			continue
 		}
 
 		plan.SourceURL = linkURL
+		plan.SourceProject = sourceProject
 
 		if packageFile, ok := parseGenericPackagePath(relativePath); ok {
 			plan.Kind = releaseAssetGenericPackage

@@ -186,7 +186,7 @@ func TestPlanReleaseAssets(t *testing.T) {
 		},
 	}
 
-	plans := planReleaseAssets(root, release)
+	plans := planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release)
 	if len(plans) != 5 {
 		t.Fatalf("expected 5 plans, got %d", len(plans))
 	}

@@ -163,7 +163,7 @@ func TestMirrorReleaseAssetSignInRedirect(t *testing.T) { //nolint:paralleltest 
 	t.Cleanup(helpers.ResetReported)
 
 	s := newReleaseAssetsTestServers(t)
-	s.sourceMux.HandleFunc("GET /group/project/-/jobs/42/artifacts/download", func(w http.ResponseWriter, r *http.Request) {
+	s.sourceMux.HandleFunc("GET /test/group/project/-/jobs/42/artifacts/download", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/users/sign_in", http.StatusFound)
 	})
 	s.sourceMux.HandleFunc("GET /users/sign_in", func(w http.ResponseWriter, r *http.Request) {
@@ -178,11 +178,11 @@ func TestMirrorReleaseAssetSignInRedirect(t *testing.T) { //nolint:paralleltest 
 	release := &gitlab.Release{
 		TagName: "v1.0.0",
 		Assets: gitlab.ReleaseAssets{Links: []*gitlab.ReleaseLink{
-			{ID: 1, Name: "artifacts", URL: s.sourceRoot() + "group/project/-/jobs/42/artifacts/download"},
+			{ID: 1, Name: "artifacts", URL: s.sourceRoot() + "test/group/project/-/jobs/42/artifacts/download"},
 		}},
 	}
 
-	s.destination.MirrorReleaseAssets(s.source, testProject2, release, nil, nil)
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, nil, nil)
 
 	if got := helpers.ExitCode(); got == 0 {
 		t.Error("expected the sign in redirect to be reported as an error")

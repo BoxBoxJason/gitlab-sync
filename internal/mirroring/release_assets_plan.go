@@ -133,6 +133,8 @@ func directAssetPath(link *gitlab.ReleaseLink) string {
 
 // sanitizePackageComponent replaces every character GitLab refuses in a generic
 // package version or file name with a dash, and removes consecutive dots.
+//
+//proof:releases/package-component-safe
 func sanitizePackageComponent(value string) string {
 	sanitized := strings.Map(func(r rune) rune {
 		switch {

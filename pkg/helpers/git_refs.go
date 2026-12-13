@@ -101,6 +101,8 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 // alone for the same reason - a server refuses to delete its current branch -
 // and it disappears on the next run, once the API side has moved the default
 // branch to one the source still has.
+//
+//proof:git/push-converges
 func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]plumbing.ReferenceName, error) {
 	destinationRefs, err := remote.List(&git.ListOptions{
 		Auth: pushAuth,

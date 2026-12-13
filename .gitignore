@@ -70,3 +70,9 @@ dependency-check/
 
 # Test reports and coverage (make test, make e2e)
 codequality/
+
+# Proof tools downloaded by _proofs/tools.sh
+_proofs/.tools/
+
+# Proof directories are named after invariants, which the patterns above may match.
+!_proofs/*/*/

@@ -92,6 +92,8 @@ func (b *slotReleasingBody) Close() error {
 // requests draw from opts.apiSlots when it is set, so instances talking to the
 // same server share one bound. onSlotWait, when not nil, is told how long each
 // API request waited for its slot.
+//
+//proof:concurrency/no-deadlock
 func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts, onSlotWait func(*http.Request, time.Duration)) {
 	if opts.APIConcurrency > 0 {
 		slots := opts.apiSlots

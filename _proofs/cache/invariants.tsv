@@ -1,0 +1,4 @@
+# id	status	file	function	hash	statement
+entry-stays-under-root	proven	pkg/helpers/gitcache_paths.go	repoPath	b8d674ffada9288f	No repository URL places a cache entry outside the cache root.
+entry-stays-under-root	proven	pkg/helpers/gitcache_paths.go	sanitizePathSegment	79cbb191595ecd9e	A sanitized segment is never ".", ".." or a path separator.
+lock-excludes-without-crash	model-checked	pkg/helpers/gitcache_lock.go	acquireFileLock	02f11903f3d4d740	At most one process holds an entry lock when no run died holding it (4 processes).

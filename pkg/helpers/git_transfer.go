@@ -174,6 +174,8 @@ const maxNativePushRefSpecBytes = 64 << 10
 
 // refSpecBatches splits refSpecs in order into batches whose total length
 // stays within limit, a single longer refspec making a batch of its own.
+//
+//proof:git/push-batches-preserve-refspecs
 func refSpecBatches(refSpecs []config.RefSpec, limit int) [][]config.RefSpec {
 	var (
 		batches [][]config.RefSpec

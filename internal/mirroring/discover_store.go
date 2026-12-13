@@ -91,6 +91,8 @@ func (g *GitlabInstance) reportNotFound(kind, path string) {
 
 // rootGroupFilters returns the group filters that are not nested in another one,
 // sorted: discovering them finds the nested ones too.
+//
+//proof:paths/root-filters-cover
 func rootGroupFilters(groupFilters map[string]struct{}) []string {
 	var roots []string
 
@@ -107,6 +109,8 @@ func rootGroupFilters(groupFilters map[string]struct{}) []string {
 
 // closestGroupFilter returns the group filter path is, or else the deepest one
 // path is nested in.
+//
+//proof:paths/closest-group-filter
 func closestGroupFilter(path string, groupFilters map[string]struct{}) (string, bool) {
 	for current := path; current != ""; current = parentPath(current) {
 		if _, ok := groupFilters[current]; ok {

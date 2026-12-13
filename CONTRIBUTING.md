@@ -58,6 +58,10 @@ How it is organized:
 
 A scenario that exposes a bug of gitlab-sync is tagged `@bug`, with a comment above it describing the behavior seen. It is left out of `make e2e`, so that it can be fixed in its own pull request, which removes the tag. Run them on purpose with `E2E_TAGS=@bug make e2e` (any other tag expression works the same way).
 
+## Invariant proofs
+
+The implicit invariants identified in the code are catalogued in [`_proofs`](./_proofs/README.md), each proven or model-checked. A function marked `//proof:<domain>/<id>` has a proof there: if you change it, update the proof and run `make proofs`.
+
 ## Documentation
 
 The documentation lives in the [`docs`](./docs) directory, as Markdown rendered by [Hugo](https://gohugo.io/) (extended edition) with the shared [hugo-theme](https://github.com/boxboxjason/hugo-theme), and is published to <https://boxboxjason.github.io/gitlab-sync/> from `main`.

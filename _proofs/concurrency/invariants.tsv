@@ -1,0 +1,2 @@
+# id	status	file	function	hash	statement
+no-deadlock	model-checked	internal/mirroring/limit.go	limitConcurrency	d5c474a879568b6c	Repository, asset, group and API tasks never deadlock on the shared slots (8 tasks, 1 slot each).

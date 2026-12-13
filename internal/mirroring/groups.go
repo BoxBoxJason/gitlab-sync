@@ -25,6 +25,8 @@ const (
 // CreateGroups creates GitLab groups in the destination GitLab instance based on the mirror mapping.
 // It retrieves the source group path for each destination group and creates the group in the destination instance.
 // The function also handles the copying of group avatars from the source to the destination instance.
+//
+//proof:paths/parents-sort-first
 func (g *GitlabInstance) CreateGroups(sourceGitlab *GitlabInstance, mirrorMapping *mirrorcfg.MirrorMapping) {
 	zap.L().Info("Creating groups in GitLab Instance", zap.String(RoleKey, RoleDestination))
 

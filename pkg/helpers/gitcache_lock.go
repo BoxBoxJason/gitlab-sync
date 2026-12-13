@@ -90,6 +90,8 @@ type fileLock struct {
 
 // acquireFileLock creates the lock file at path, waiting up to timeout for a
 // concurrent holder to release it. errLockBusy is returned when it stays held.
+//
+//proof:cache/lock-excludes-without-crash
 func acquireFileLock(path string, timeout time.Duration) (*fileLock, error) {
 	parent := filepath.Dir(path)
 

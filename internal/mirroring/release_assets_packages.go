@@ -140,7 +140,10 @@ func (g *GitlabInstance) deletePackageFiles(project *gitlab.Project, files []pac
 
 // destinationPackageFileKey identifies, among the release assets referencedFiles,
 // the destination package file the asset of plan is copied to. The project is left
-// out: every copy lives in the destination project.
+// out: every copy lives in the destination project, and comes from the same
+// source project (see planReleaseAssets).
+//
+//proof:releases/projects-stay-distinct
 func destinationPackageFileKey(plan *releaseAssetPlan) (genericPackageFile, bool) {
 	if plan.Kind == releaseAssetExternal {
 		return genericPackageFile{}, false

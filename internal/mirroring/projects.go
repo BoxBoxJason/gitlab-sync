@@ -181,8 +181,13 @@ func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error 
 		return nil
 	}
 
-	// Project listings do not tell whether a project is in the catalog, only getting
-	// it does. When that fails, the edit below is attempted anyway.
+	// The REST project listings do not tell whether a project is in the catalog,
+	// only getting it does; the GraphQL discovery does. When getting it fails, the
+	// edit below is attempted anyway.
+	if g.discovery.withGraphQL {
+		return g.enableCICDCatalog(project)
+	}
+
 	current, _, getErr := g.Gitlab.Projects.GetProject(project.ID, nil)
 	if getErr == nil && current.CICDCatalogEnabled {
 		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
@@ -190,6 +195,10 @@ func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error 
 		return nil
 	}
 
+	return g.enableCICDCatalog(project)
+}
+
+func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
 	zap.L().Debug("Adding project to CI/CD catalog", zap.String("project", project.HTTPURLToRepo))
 
 	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: new(true)})

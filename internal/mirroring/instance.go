@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
@@ -45,6 +44,7 @@ type GitlabInstance struct {
 	Groups       map[string]*gitlab.Group
 	Role         string
 	InstanceSize string
+	discovery    discoveryState
 	UserID       int64
 	muProjects   sync.RWMutex
 	muGroups     sync.RWMutex
@@ -231,55 +231,43 @@ func (g *GitlabInstance) IsVersionGreaterThanThreshold() (bool, error) {
 // IsLicensePremium checks if the GitLab instance has a premium license.
 // It retrieves the license information and checks the plan type.
 func (g *GitlabInstance) IsLicensePremium() (bool, error) {
+	status, err := g.licenseStatus()
+
+	return status.premium, err
+}
+
+// licenseState tells what license a GitLab instance has.
+type licenseState struct {
+	// premium is set for an unexpired premium or ultimate license.
+	premium bool
+	// licensed is set for a license of any plan, expired or not.
+	licensed bool
+}
+
+// licenseStatus reads the license of the GitLab instance.
+func (g *GitlabInstance) licenseStatus() (licenseState, error) {
 	license, response, err := g.Gitlab.License.GetLicense()
 
 	// GitLab Community Edition has no license endpoint: it answers 404.
 	if response != nil && response.StatusCode == http.StatusNotFound {
 		zap.L().Warn("GitLab license endpoint not found (Community Edition); treating this instance as non-premium", zap.String(RoleKey, g.Role))
 
-		return false, nil
+		return licenseState{}, nil
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("failed to get GitLab license: %w", err)
+		return licenseState{}, fmt.Errorf("failed to get GitLab license: %w", err)
 	}
 
 	if license == nil {
 		zap.L().Warn("GitLab license endpoint returned null; treating this instance as non-premium", zap.String(RoleKey, g.Role))
 
-		return false, nil
+		return licenseState{}, nil
 	}
 
 	zap.L().Info("GitLab Instance license", zap.String(RoleKey, g.Role), zap.String("plan", license.Plan))
 
-	if license.Plan != UltimatePlan && license.Plan != PremiumPlan || license.Expired {
-		return false, nil
-	}
-
-	return true, nil
-}
-
-// FetchAll retrieves all projects and groups from the GitLab instance
-// that match the filters and stores them in the instance cache.
-// Failures are logged as they happen (via helpers.Report).
-func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) {
-	zap.L().Info("Fetching all projects and groups from GitLab instance", zap.String(RoleKey, g.Role), zap.String(InstanceSizeKey, g.InstanceSize), zap.Int("projects", len(projectFilters)), zap.Int("groups", len(groupFilters)))
-
-	waitGroup := sync.WaitGroup{}
-	waitGroup.Add(fetchWorkerCount)
-
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessGroups(groupFilters, mirrorMapping)
-	}()
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessProjects(projectFilters, groupFilters, mirrorMapping)
-	}()
-
-	waitGroup.Wait()
+	return licenseState{premium: (license.Plan == UltimatePlan || license.Plan == PremiumPlan) && !license.Expired, licensed: true}, nil
 }
 
 // identify records the ID of the user the token belongs to. It is the first

@@ -47,17 +47,6 @@ func (r *request) String() string {
 	return fmt.Sprintf("%s -> %d", line, r.status)
 }
 
-// isWrite tells whether the request changes something on the instance. A git
-// fetch is a POST that only reads.
-func (r *request) isWrite() bool {
-	switch r.method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return false
-	default:
-		return !strings.HasSuffix(r.path, "/git-upload-pack")
-	}
-}
-
 // fault makes the matching requests fail without reaching the instance.
 type fault struct {
 	method  string

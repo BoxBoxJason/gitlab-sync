@@ -128,6 +128,10 @@ func (g *GitlabInstance) CloseIssue(project *gitlab.Project, issue *gitlab.Issue
 // MirrorIssues mirrors issues from the source project to the destination project.
 // It fetches existing issues from the destination project and creates new issues for those that do not.
 func (g *GitlabInstance) MirrorIssues(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project) {
+	if entitiesInSync(telemetry.EntityIssue, sourceGitlab, g, sourceProject, destinationProject) {
+		return
+	}
+
 	mirrorProjectEntities(
 		telemetry.EntityIssue,
 		sourceProject,

@@ -116,11 +116,15 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 	// creation time. Pull mirroring is configured right after by
 	// EnableProjectMirrorPull, and only when the destination supports it.
 	projectCreationArgs := &gitlab.CreateProjectOptions{
-		Name:          &sourceProject.Name,
-		Path:          &sourceProject.Path,
-		DefaultBranch: &sourceProject.DefaultBranch,
-		Description:   &sourceProject.Description,
-		Visibility:    new(gitlab.VisibilityValue(helpers.Deref(copyOptions.Visibility, string(gitlab.PublicVisibility)))),
+		Name:        &sourceProject.Name,
+		Path:        &sourceProject.Path,
+		Description: &sourceProject.Description,
+		Visibility:  new(gitlab.VisibilityValue(helpers.Deref(copyOptions.Visibility, string(gitlab.PublicVisibility)))),
+	}
+
+	// An empty source repository has no default branch to start from.
+	if sourceProject.DefaultBranch != "" {
+		projectCreationArgs.DefaultBranch = &sourceProject.DefaultBranch
 	}
 
 	if g.PullMirrorAvailable {

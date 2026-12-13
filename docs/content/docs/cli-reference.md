@@ -26,7 +26,7 @@ Flags:
       --api-concurrency int                         Maximum number of GitLab API requests in flight at once, per instance, shared when source and destination are the same instance (0 or less: unbounded) (default 16)
       --cache-dir string                            Directory keeping the cloned repositories between runs, to avoid cloning them again (freemium mirroring only, empty disables caching)
       --cache-max-age duration                      Delete the cached repositories that have not been synchronized for that long (0 keeps them forever) (default 168h0m0s)
-      --destination-big[=true|false]                Destination GitLab is a big instance
+      --destination-big[=true|false]                Without a GraphQL API on the destination, read the mapped groups and projects one by one instead of listing the whole instance
   -f, --destination-force-freemium[=true|false]     Force the destination GitLab to be treated as a non premium instance
   -p, --destination-force-premium[=true|false]      Force the destination GitLab to be treated as a premium instance
       --destination-token string                    Destination GitLab Token
@@ -39,7 +39,7 @@ Flags:
       --mirror-mapping string                       Path to the mirror mapping file
   -n, --no-prompt[=true|false]                      Disable prompting for missing values
   -r, --retry int                                   Number of retries for failed requests (default 3)
-      --source-big[=true|false]                     Source GitLab is a big instance
+      --source-big[=true|false]                     Without a GraphQL API on the source, read the mapped groups and projects one by one instead of listing the whole instance
       --source-token string                         Source GitLab Token
       --source-url string                           Source GitLab URL
       --user-agent string                           User-Agent sent with every GitLab API and git request (default "gitlab-sync/<version>")

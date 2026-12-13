@@ -209,7 +209,12 @@ func nativeGitEnv(auth transport.AuthMethod) ([]string, error) {
 		config = append(config, [2]string{"http.userAgent", headers.userAgent})
 	}
 
+	config = append(config, goTrustConfig()...)
+
 	isolation := []string{
+		// The push options fallback and the transferred bytes read the
+		// messages of git, which must not be translated.
+		"LC_ALL=C",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=" + os.DevNull,
@@ -224,6 +229,7 @@ func nativeGitEnv(auth transport.AuthMethod) ([]string, error) {
 		}
 	}
 
+	env = append(env, goProxyEnv()...)
 	env = append(env, isolation...)
 
 	for index, entry := range config {

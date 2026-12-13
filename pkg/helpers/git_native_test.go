@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 )
 
 func TestGitVersionAtLeast(t *testing.T) {
@@ -110,7 +111,7 @@ func TestNativeGitEnv(t *testing.T) {
 		}
 	}
 
-	for _, wanted := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="} {
+	for _, wanted := range []string{"LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="} {
 		if !slices.Contains(env, wanted) {
 			t.Errorf("the environment lacks %s", wanted)
 		}
@@ -227,4 +228,19 @@ func nativeGitForTest(t *testing.T) nativeGitTools {
 	}
 
 	return nativeGitTools{executable: executable, backend: backend}
+}
+
+func TestRefSpecBatches(t *testing.T) {
+	t.Parallel()
+
+	refSpecs := []config.RefSpec{"+refs/heads/*:refs/heads/*", ":refs/tags/a", ":refs/tags/b", ":refs/tags/c"}
+
+	batches := refSpecBatches(refSpecs, 40)
+	if len(batches) != 2 || len(batches[0]) != 2 || batches[0][0] != refSpecs[0] || len(batches[1]) != 2 {
+		t.Errorf("refSpecBatches = %v, want the updates and the first deletion, then the other two", batches)
+	}
+
+	if got := refSpecBatches(refSpecs, 1); len(got) != len(refSpecs) {
+		t.Errorf("refSpecBatches with a tiny limit = %v, want one refspec per batch", got)
+	}
 }

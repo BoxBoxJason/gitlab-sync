@@ -202,6 +202,12 @@ func (s *server) destination(b *testing.B) repository {
 		err = git(b.Context(), path, "config", "http.receivepack", "true")
 	}
 
+	// A push must not start a detached git gc, which would still write into
+	// the repository when the benchmark removes it.
+	if err == nil {
+		err = git(b.Context(), path, "config", "receive.autogc", "false")
+	}
+
 	if err != nil {
 		b.Fatal(err)
 	}

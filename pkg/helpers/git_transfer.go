@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -154,22 +155,85 @@ func pushRefs(request *pushRequest) error {
 		return nil
 	}
 
-	args := []string{"push", "--force", "--progress"}
-
-	// Sent like go-git sends them, key=value even for an empty value.
-	for _, key := range slices.Sorted(maps.Keys(request.options)) {
-		args = append(args, "--push-option="+key+"="+request.options[key])
+	// The updates come first (see mirrorPushRefSpecs), so the first batch
+	// carries the pack and the next ones only the remaining deletions.
+	for _, batch := range refSpecBatches(request.refSpecs, maxNativePushRefSpecBytes) {
+		err := nativePush(executable, request, batch)
+		if err != nil {
+			return err
+		}
 	}
 
-	args = append(args, request.url)
-	for _, refSpec := range request.refSpecs {
-		args = append(args, refSpec.String())
+	return nil
+}
+
+// maxNativePushRefSpecBytes bounds the refspecs one git push carries on its
+// command line: a mirroring deleting tens of thousands of stale refs would
+// otherwise exceed the argument size limit of the system (E2BIG).
+const maxNativePushRefSpecBytes = 64 << 10
+
+// refSpecBatches splits refSpecs in order into batches whose total length
+// stays within limit, a single longer refspec making a batch of its own.
+func refSpecBatches(refSpecs []config.RefSpec, limit int) [][]config.RefSpec {
+	var (
+		batches [][]config.RefSpec
+		size    int
+	)
+
+	current := make([]config.RefSpec, 0, len(refSpecs))
+
+	for _, refSpec := range refSpecs {
+		length := len(refSpec) + 1
+		if len(current) > 0 && size+length > limit {
+			batches = append(batches, current)
+			current, size = make([]config.RefSpec, 0, len(refSpecs)-len(batches)), 0
+		}
+
+		current = append(current, refSpec)
+		size += length
 	}
 
-	progress, err := nativeTransfer{auth: request.auth, gitDir: request.gitDir, args: args}.run(executable)
+	if len(current) > 0 {
+		batches = append(batches, current)
+	}
+
+	return batches
+}
+
+// noPushOptionsMessage is what git says when the destination does not
+// advertise the push-options capability.
+const noPushOptionsMessage = "does not support push options"
+
+// nativePush pushes refSpecs with the git executable. Like go-git, which drops
+// the push options of a server that does not support them, it pushes again
+// without them when git refuses to send them.
+func nativePush(executable string, request *pushRequest, refSpecs []config.RefSpec) error {
+	progress, err := runNativePush(executable, request, refSpecs, request.options)
+	if err != nil && len(request.options) > 0 && strings.Contains(progress, noPushOptionsMessage) {
+		progress, err = runNativePush(executable, request, refSpecs, nil)
+	}
+
 	gitStats.bytesSent.Add(transferredBytes(progress))
 
 	return err
+}
+
+// runNativePush runs one git push of refSpecs carrying options.
+func runNativePush(executable string, request *pushRequest, refSpecs []config.RefSpec, options map[string]string) (string, error) {
+	args := make([]string, 0, 4+len(options)+len(refSpecs))
+	args = append(args, "push", "--force", "--progress")
+
+	// Sent like go-git sends them, key=value even for an empty value.
+	for _, key := range slices.Sorted(maps.Keys(options)) {
+		args = append(args, "--push-option="+key+"="+options[key])
+	}
+
+	args = append(args, request.url)
+	for _, refSpec := range refSpecs {
+		args = append(args, refSpec.String())
+	}
+
+	return nativeTransfer{auth: request.auth, gitDir: request.gitDir, args: args}.run(executable)
 }
 
 const (

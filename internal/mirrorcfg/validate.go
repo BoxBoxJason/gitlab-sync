@@ -64,6 +64,37 @@ func (m *MirrorMapping) check() int {
 	// Check if the groups are valid
 	problems += m.checkGroups()
 
+	problems += m.checkDestinationsAcrossTypes()
+
+	return problems
+}
+
+// checkDestinationsAcrossTypes refuses a project and a group with the same
+// destination path. It returns the number of problems found.
+func (m *MirrorMapping) checkDestinationsAcrossTypes() int {
+	groups := make(map[string]struct{}, len(m.Groups))
+
+	for _, options := range m.Groups {
+		// An empty destination is reported by checkCopyPaths.
+		if options != nil && options.DestinationPath != "" {
+			groups[strings.ToLower(options.DestinationPath)] = struct{}{}
+		}
+	}
+
+	problems := 0
+
+	for _, options := range m.Projects {
+		if options == nil {
+			continue
+		}
+
+		if _, taken := groups[strings.ToLower(options.DestinationPath)]; taken {
+			reportMappingProblem("destination path used by both a project and a group: " + options.DestinationPath)
+
+			problems++
+		}
+	}
+
 	return problems
 }
 

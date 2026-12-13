@@ -30,6 +30,7 @@ const (
 // - cache_dir: where to keep the bare git clones between runs (empty disables caching)
 // - cache_max_age: how long an unused cached repository is kept
 // - user_agent: the User-Agent sent with every GitLab API and git request
+// - git_engine: what transfers the repositories (auto, native or go-git)
 // - exit_success_on_non_blocking: whether a run that only hit non-blocking errors exits 0.
 type ParserArgs struct {
 	MirrorMapping            *MirrorMapping
@@ -39,6 +40,7 @@ type ParserArgs struct {
 	DestinationGitlabToken   string
 	CacheDir                 string
 	UserAgent                string
+	GitEngine                string
 	CacheMaxAge              time.Duration
 	Retry                    int
 	APIConcurrency           int

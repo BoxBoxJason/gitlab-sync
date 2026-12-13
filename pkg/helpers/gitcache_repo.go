@@ -30,11 +30,11 @@ func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod, s
 	if repo == nil {
 		notifyCacheLookup(cacheMissOrInvalid(repoPath))
 	} else {
-		err := fetchMirror(repo, sourceURL, pullAuth, sourceRefs)
+		refreshed, err := fetchMirror(repo, repoPath, sourceURL, pullAuth, sourceRefs)
 		if err == nil {
 			notifyCacheLookup(CacheHit)
 
-			return repo, nil
+			return refreshed, nil
 		}
 
 		notifyCacheLookup(CacheInvalid)
@@ -128,30 +128,22 @@ func alignOriginRemote(repo *git.Repository, sourceURL string) error {
 // Only the namespaces a push carries are fetched when the source refs were listed
 // (see fetchRefSpecs); the local refs outside them are then dropped (see
 // dropUnfetchedRefs), so the entry holds exactly what the next push carries.
-func fetchMirror(repo *git.Repository, sourceURL string, pullAuth transport.AuthMethod, sourceRefs []*plumbing.Reference) error {
+func fetchMirror(repo *git.Repository, repoPath, sourceURL string, pullAuth transport.AuthMethod, sourceRefs []*plumbing.Reference) (*git.Repository, error) {
 	zap.L().Debug("Refreshing the cached source repository", zap.String("sourceURL", sourceURL))
-
-	fetchOpts := &git.FetchOptions{
-		RemoteName: git.DefaultRemoteName,
-		RemoteURL:  sourceURL,
-		RefSpecs:   fetchRefSpecs(sourceRefs),
-		Force:      true,
-		Prune:      true,
-		// Every tag is already covered by the mirror refspec; following tags on
-		// top of it would only make the result depend on the server's
-		// capabilities.
-		Tags: git.NoTags,
-		Auth: pullAuth,
-	}
 
 	gitStats.fetches.Add(1)
 
-	err := repo.Fetch(fetchOpts)
-	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
-		return fmt.Errorf("failed to fetch %s: %w", sourceURL, err)
+	repo, err := fetchRefs(repo, &fetchRequest{auth: pullAuth, gitDir: repoPath, url: sourceURL, refSpecs: fetchRefSpecs(sourceRefs), prune: true})
+	if err != nil {
+		return nil, err
 	}
 
-	return dropUnfetchedRefs(repo, sourceRefs)
+	err = dropUnfetchedRefs(repo, sourceRefs)
+	if err != nil {
+		return nil, err
+	}
+
+	return repo, nil
 }
 
 // cloneCachedRepo populates a fresh cache entry at repoPath.

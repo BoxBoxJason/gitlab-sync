@@ -113,10 +113,10 @@ func serve(ctx context.Context, root, backend string) (*server, error) {
 	}
 
 	httpServer := &http.Server{
-		Handler: &cgi.Handler{
+		Handler: dechunk(&cgi.Handler{
 			Path: backend,
 			Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=bench"},
-		},
+		}),
 		ReadHeaderTimeout: readTimeout,
 	}
 
@@ -147,23 +147,6 @@ func removeRoot(root string) {
 	if err != nil {
 		log.Println("remove the benchmark repositories:", err)
 	}
-}
-
-// httpBackend locates git http-backend, which serves the repositories.
-func httpBackend(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", "--exec-path").Output()
-	if err != nil {
-		return "", fmt.Errorf("%w: git is required for the benchmarks: %w", errMissingTool, err)
-	}
-
-	backend := filepath.Join(strings.TrimSpace(string(out)), "git-http-backend")
-
-	_, err = os.Stat(backend)
-	if err != nil {
-		return "", fmt.Errorf("%w: git http-backend is required for the benchmarks: %w", errMissingTool, err)
-	}
-
-	return backend, nil
 }
 
 // git runs the native git client in dir.
@@ -217,6 +200,12 @@ func (s *server) destination(b *testing.B) repository {
 	err := git(b.Context(), "", "init", "--quiet", "--bare", path)
 	if err == nil {
 		err = git(b.Context(), path, "config", "http.receivepack", "true")
+	}
+
+	// A push must not start a detached git gc, which would still write into
+	// the repository when the benchmark removes it.
+	if err == nil {
+		err = git(b.Context(), path, "config", "receive.autogc", "false")
 	}
 
 	if err != nil {

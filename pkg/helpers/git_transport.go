@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	nethttp "net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -123,4 +124,33 @@ func (t *drainPushTransport) RoundTrip(request *nethttp.Request) (*nethttp.Respo
 	response.Body = io.NopCloser(bytes.NewReader(body))
 
 	return response, nil
+}
+
+// goTrustConfig is the git configuration trusting the certificates go-git
+// trusts through SSL_CERT_FILE and SSL_CERT_DIR, which git, through libcurl,
+// ignores.
+func goTrustConfig() [][2]string {
+	var config [][2]string
+
+	if file := os.Getenv("SSL_CERT_FILE"); file != "" {
+		config = append(config, [2]string{"http.sslCAInfo", file})
+	}
+
+	if dirs := os.Getenv("SSL_CERT_DIR"); dirs != "" {
+		dir, _, _ := strings.Cut(dirs, string(os.PathListSeparator))
+		config = append(config, [2]string{"http.sslCAPath", dir})
+	}
+
+	return config
+}
+
+// goProxyEnv passes HTTP_PROXY, which go-git honors, on as http_proxy:
+// libcurl ignores the upper case variable for plain HTTP URLs.
+func goProxyEnv() []string {
+	proxy := os.Getenv("HTTP_PROXY")
+	if proxy == "" || os.Getenv("http_proxy") != "" {
+		return nil
+	}
+
+	return []string{"http_proxy=" + proxy}
 }

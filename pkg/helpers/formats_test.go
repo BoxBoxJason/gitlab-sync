@@ -8,10 +8,11 @@ func TestMatchPathAgainstFilters(t *testing.T) {
 	t.Parallel()
 
 	allowList := map[string]struct{}{
-		"/allowed/path": {},
+		"allowed/path": {},
 	}
 	prefixList := map[string]struct{}{
-		"/prefix/": {},
+		"team":     {},
+		"team/sub": {},
 	}
 
 	tests := []struct {
@@ -19,9 +20,14 @@ func TestMatchPathAgainstFilters(t *testing.T) {
 		expected string
 		matched  bool
 	}{
-		{"/allowed/path", "", true},
-		{"/prefix/something", "/prefix/", true},
-		{"/not/matching", "", false},
+		{"allowed/path", "", true},
+		{"team", "team", true},
+		{"team/app", "team", true},
+		{"team/sub/app", "team/sub", true},
+		{"team-secret", "", false},
+		{"team-secret/app", "", false},
+		{"teams/app", "", false},
+		{"not/matching", "", false},
 	}
 
 	for _, test := range tests {

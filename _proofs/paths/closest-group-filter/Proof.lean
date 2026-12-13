@@ -1,5 +1,5 @@
 /-!
-`closestGroupFilter` returns the deepest filter that is the path or one of its
+`closestGroupFilter` and `MatchPathAgainstFilters` return the deepest filter that is the path or one of its
 ancestors, and nothing when there is none.
 
 Model: a path is its list of segments, leaf first, so `parentPath` is `tail` and

@@ -8,19 +8,20 @@ import (
 	"time"
 )
 
-// MatchPathAgainstFilters determines if a given path matches any of the specified filters.
-//   - Returns true if the path is an exact match in the allowList.
-//   - Returns true if the path has a prefix matching any entry in the prefixList, and returns the matching prefix.
+// MatchPathAgainstFilters matches path against the filters.
+//   - A path in allowList matches, with an empty prefix.
+//   - A path that is an entry of prefixList, or below one, matches, with the
+//     deepest such entry as prefix.
 //
-// If a prefix match is found, the matching prefix is returned. Otherwise, an empty string is returned.
+//proof:paths/closest-group-filter
 func MatchPathAgainstFilters(path string, allowList, prefixList map[string]struct{}) (string, bool) {
 	if _, ok := allowList[path]; ok {
 		return "", true
 	}
 
-	for prefix := range prefixList {
-		if strings.HasPrefix(path, prefix) {
-			return prefix, true
+	for current := path; current != ""; current = current[:max(strings.LastIndex(current, "/"), 0)] {
+		if _, ok := prefixList[current]; ok {
+			return current, true
 		}
 	}
 

@@ -50,7 +50,7 @@ func (g *GitlabInstance) DryRunReleases(sourceGitlabInstance *GitlabInstance, so
 			continue
 		}
 
-		err = dryRunReleaseAssets(sourceRoot, release, destinationReleases[release.TagName])
+		err = dryRunReleaseAssets(sourceRoot, sourceProject, release, destinationReleases[release.TagName])
 		if err != nil {
 			return err
 		}
@@ -92,10 +92,10 @@ func (g *GitlabInstance) dryRunDestinationReleases(destinationPath string) (map[
 
 // dryRunReleaseAssets prints what mirroring the assets of release does, including
 // the links of destinationRelease (nil when it does not exist) that would be deleted.
-func dryRunReleaseAssets(sourceRoot *url.URL, release, destinationRelease *gitlab.Release) error {
+func dryRunReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, release, destinationRelease *gitlab.Release) error {
 	sourceLinkNames := make(map[string]struct{}, len(release.Assets.Links))
 
-	for _, plan := range planReleaseAssets(sourceRoot, release) {
+	for _, plan := range planReleaseAssets(sourceRoot, sourceProject, release) {
 		sourceLinkNames[plan.Link.Name] = struct{}{}
 
 		_, err := fmt.Fprintf(os.Stdout, "      - Asset %s: %s\n", plan.Link.Name, plan)

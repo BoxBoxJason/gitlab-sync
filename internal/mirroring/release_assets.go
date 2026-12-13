@@ -247,10 +247,10 @@ func (g *GitlabInstance) deleteLinkedPackageFile(destinationProject *gitlab.Proj
 // package files used by the links of every source release of the project; when
 // nil, only the links of release are considered.
 // Every failure is logged as it happens via helpers.Report.
-func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
+func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
 	sourceRoot := instanceRootURL(sourceGitlab.Gitlab)
 	if referenced == nil {
-		referenced = referencedPackageFiles(sourceRoot, []*gitlab.Release{release})
+		referenced = referencedPackageFiles(sourceRoot, sourceProject, []*gitlab.Release{release})
 	}
 
 	linksByName := make(map[string]*gitlab.ReleaseLink, len(existingLinks))
@@ -260,7 +260,7 @@ func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, desti
 		}
 	}
 
-	for _, plan := range planReleaseAssets(sourceRoot, release) {
+	for _, plan := range planReleaseAssets(sourceRoot, sourceProject, release) {
 		existingLink := linksByName[plan.Link.Name]
 
 		operation := telemetry.OperationCreate

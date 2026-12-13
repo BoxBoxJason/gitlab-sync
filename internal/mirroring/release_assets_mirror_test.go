@@ -215,7 +215,7 @@ func TestMirrorGenericPackageAssetChecksums(t *testing.T) { //nolint:paralleltes
 				}}},
 			}
 
-			s.destination.MirrorReleaseAssets(s.source, testProject2, release, existingLinks, nil)
+			s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, existingLinks, nil)
 
 			if got := helpers.ExitCode(); got != 0 {
 				t.Fatalf("unexpected error when mirroring the asset: exit code %d", got)

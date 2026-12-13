@@ -180,8 +180,8 @@ func (s *releaseAssetsTestServers) sourceReleaseWithAssets() string {
 		"name": "v1.0.0",
 		"description": "release",
 		"assets": {"links": [
-			{"id": 1, "name": "app-linux", "url": "%[1]sapi/v4/projects/%[2]d/packages/generic/app/1.0.0/app-linux.tar.gz", "direct_asset_url": "%[1]sgroup/project/-/releases/v1.0.0/downloads/bin/app-linux", "link_type": "package"},
-			{"id": 2, "name": "report", "url": "%[1]sgroup/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false", "direct_asset_url": "%[1]sgroup/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false", "link_type": "other"},
+			{"id": 1, "name": "app-linux", "url": "%[1]sapi/v4/projects/%[2]d/packages/generic/app/1.0.0/app-linux.tar.gz", "direct_asset_url": "%[1]stest/group/project/-/releases/v1.0.0/downloads/bin/app-linux", "link_type": "package"},
+			{"id": 2, "name": "report", "url": "%[1]stest/group/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false", "direct_asset_url": "%[1]stest/group/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false", "link_type": "other"},
 			{"id": 3, "name": "docs", "url": "https://docs.example.com/app", "direct_asset_url": "https://docs.example.com/app", "link_type": "runbook"}
 		]}
 	}]`, root, testProject.ID)
@@ -229,7 +229,7 @@ func (s *releaseAssetsTestServers) serveSourceFiles() {
 		}
 		writeBody(w, "package-content")
 	})
-	s.sourceMux.HandleFunc("GET /group/project/-/jobs/42/artifacts/raw/dist/report.txt", func(w http.ResponseWriter, r *http.Request) {
+	s.sourceMux.HandleFunc("GET /test/group/project/-/jobs/42/artifacts/raw/dist/report.txt", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Private-Token") == "" {
 			http.Error(w, "missing token", http.StatusUnauthorized)
 			return

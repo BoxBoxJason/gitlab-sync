@@ -240,3 +240,25 @@ func TestPlanReleaseAssets(t *testing.T) {
 		t.Errorf("Download: direct asset path = %q, want %q", got, "/bin/app-linux")
 	}
 }
+
+func TestPlanReleaseAssetsFileNamesAreUnique(t *testing.T) {
+	t.Parallel()
+
+	root := mustParseURL(t, "https://gitlab.example.com/")
+	link := func(id int64, path string) *gitlab.ReleaseLink {
+		return &gitlab.ReleaseLink{ID: id, Name: path, URL: "https://gitlab.example.com/g/p/-/jobs/1/artifacts/raw/" + path}
+	}
+	release := &gitlab.Release{TagName: "v1"}
+	// Link 3 would be prefixed into the literal name of link 1.
+	release.Assets.Links = []*gitlab.ReleaseLink{link(1, "3-app"), link(2, "app"), link(3, "x/app")}
+
+	names := make(map[string]int64)
+
+	for _, plan := range planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release) {
+		if previous, ok := names[plan.Package.FileName]; ok {
+			t.Errorf("links %d and %d are both copied to %q", previous, plan.Link.ID, plan.Package.FileName)
+		}
+
+		names[plan.Package.FileName] = plan.Link.ID
+	}
+}

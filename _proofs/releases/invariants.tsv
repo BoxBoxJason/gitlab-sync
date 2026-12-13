@@ -2,3 +2,4 @@
 package-component-safe	proven	internal/mirroring/release_assets_plan.go	sanitizePackageComponent	cec142ac9e6f4f05	Output holds only allowed characters, no "..", no leading or trailing dot, and is stable under a second pass.
 referenced-files-survive	proven	internal/mirroring/release_assets.go	deleteLinkedPackageFile	584a27da2cab55ea	Stale link cleanup never deletes a file a source link is copied to.
 versions-are-distinct	proven	internal/mirroring/release_assets_plan.go	releaseAssetVersion	45bb276f573cb6cd	The assets of distinct tags are stored under distinct package versions.
+file-names-are-unique	proven	internal/mirroring/release_assets_plan.go	claimFileName	1b90000efc6e1e43	The files copied for the links of a release have distinct names.

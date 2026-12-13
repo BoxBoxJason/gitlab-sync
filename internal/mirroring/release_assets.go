@@ -111,22 +111,25 @@ func (g *GitlabInstance) updateReleaseLink(destinationProject *gitlab.Project, t
 // syncGenericPackageFile makes the destination copy of the generic package file of
 // plan match the source file: it is copied when missing or when its checksum
 // differs, and its copies are deleted when the file no longer exists on the source.
-func (g *GitlabInstance) syncGenericPackageFile(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, tagName string, plan *releaseAssetPlan) error {
+// It reports whether the destination holds a copy to link to.
+//
+//proof:releases/link-has-a-file
+func (g *GitlabInstance) syncGenericPackageFile(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, tagName string, plan *releaseAssetPlan) (bool, error) {
 	destinationFiles, err := g.listGenericPackageFiles(destinationProject.ID, plan.Package)
 	if err != nil {
-		return fmt.Errorf("failed to look up the destination copy: %w", err)
+		return false, fmt.Errorf("failed to look up the destination copy: %w", err)
 	}
 
 	sourceFiles, err := sourceGitlab.listGenericPackageFiles(plan.Package.ProjectID, plan.Package)
 	if err != nil {
-		return fmt.Errorf("failed to look up the source file: %w", err)
+		return false, fmt.Errorf("failed to look up the source file: %w", err)
 	}
 
 	sourceFile := newestPackageFile(sourceFiles)
 	if packageFilesMatch(sourceFile, newestPackageFile(destinationFiles)) {
 		zap.L().Debug("generic package file is up to date", zap.String("release", tagName), zap.String("asset", plan.Link.Name), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
 
-		return nil
+		return true, nil
 	}
 
 	_, err = g.copyReleaseAssetFile(sourceGitlab, destinationProject, plan)
@@ -136,18 +139,21 @@ func (g *GitlabInstance) syncGenericPackageFile(sourceGitlab *GitlabInstance, de
 	if sourceFile == nil && errors.Is(err, errSourceAssetMissing) {
 		zap.L().Warn("Release asset file no longer exists on the source, deleting its destination copies", zap.String("release", tagName), zap.String("asset", plan.Link.Name), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
 
-		return g.deletePackageFiles(destinationProject, destinationFiles)
+		return false, g.deletePackageFiles(destinationProject, destinationFiles)
 	}
 
-	return err
+	return err == nil, err
 }
 
 // mirrorGenericPackageAsset mirrors a release link pointing to a generic package file
 // of the source instance (see syncGenericPackageFile). The link is then created, or
-// updated when it points somewhere else than the destination copy.
+// updated when it points somewhere else than the destination copy. Without a copy,
+// no link is created or updated.
+//
+//proof:releases/link-has-a-file
 func (g *GitlabInstance) mirrorGenericPackageAsset(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, tagName string, plan *releaseAssetPlan, existingLink *gitlab.ReleaseLink) error {
-	err := g.syncGenericPackageFile(sourceGitlab, destinationProject, tagName, plan)
-	if err != nil {
+	copied, err := g.syncGenericPackageFile(sourceGitlab, destinationProject, tagName, plan)
+	if err != nil || !copied {
 		return err
 	}
 

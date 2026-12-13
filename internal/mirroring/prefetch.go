@@ -2,7 +2,6 @@ package mirroring
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"sync"
 
@@ -17,37 +16,12 @@ import (
 // entityKeys holds, by project path, the keys of the issues (their titles) and
 // of the releases (their tags) of the projects, as prefetchProjects read them.
 // A project is missing when its keys are unknown: it was not prefetched, or it
-// has more than a page of them.
+// has more than a page of them. issueStates holds the titles of its issues by state.
 type entityKeys struct {
-	issues   map[string][]string
-	releases map[string][]string
-	mu       sync.RWMutex
-}
-
-func (k *entityKeys) get(entityName, path string) ([]string, bool) {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-
-	byPath := k.issues
-	if entityName == telemetry.EntityRelease {
-		byPath = k.releases
-	}
-
-	keys, ok := byPath[path]
-
-	return keys, ok
-}
-
-func (k *entityKeys) set(issues, releases map[string][]string) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-
-	if k.issues == nil {
-		k.issues, k.releases = make(map[string][]string), make(map[string][]string)
-	}
-
-	maps.Copy(k.issues, issues)
-	maps.Copy(k.releases, releases)
+	issues      map[string][]string
+	releases    map[string][]string
+	issueStates map[issueState][]string
+	mu          sync.RWMutex
 }
 
 // prefetchProjects reads through the GraphQL API, 50 projects per query:
@@ -96,7 +70,7 @@ func prefetchProjects(source, destination *GitlabInstance, mirrorMapping *mirror
 // entityKeysFields selects the issue titles and release tags of a project, a
 // page of each.
 const entityKeysFields = `fullPath
-      issues(first: 100) { pageInfo { hasNextPage } nodes { title } }
+      issues(first: 100) { pageInfo { hasNextPage } nodes { title state } }
       releases(first: 100) { pageInfo { hasNextPage } nodes { tagName } }`
 
 // entityKeysQuery reads the issue titles and release tags of projects.
@@ -160,6 +134,7 @@ type issueTitlesPage struct {
 
 type issueTitle struct {
 	Title string `json:"title"`
+	State string `json:"state"`
 }
 
 type releaseTagsPage struct {
@@ -206,6 +181,7 @@ func (g *GitlabInstance) prefetchProjectDetails(paths []string, query string) {
 // read (Issues and Releases are nil) is not known as holding none.
 func (g *GitlabInstance) storeProjectDetails(projects []projectEntityKeys) {
 	issues, releases := make(map[string][]string), make(map[string][]string)
+	states := make(map[issueState][]string)
 
 	for _, project := range projects {
 		if project.Members != nil && g.ownedBy(project.Members) {
@@ -216,6 +192,8 @@ func (g *GitlabInstance) storeProjectDetails(projects []projectEntityKeys) {
 			issues[project.FullPath] = make([]string, 0, len(project.Issues.Nodes))
 			for _, issue := range project.Issues.Nodes {
 				issues[project.FullPath] = append(issues[project.FullPath], issue.Title)
+				state := issueState{project.FullPath, issue.State == string(gitlab.ClosedEventType)}
+				states[state] = append(states[state], issue.Title)
 			}
 		}
 
@@ -228,11 +206,12 @@ func (g *GitlabInstance) storeProjectDetails(projects []projectEntityKeys) {
 	}
 
 	g.discovery.entityKeys.set(issues, releases)
+	g.discovery.entityKeys.setStates(states)
 }
 
 // entitiesInSync tells, from the prefetched keys, whether the destination
 // project already holds every issue or release (entityName) of the source
-// project. If so, it records them as skipped, as mirrorProjectEntities does.
+// project, and no open issue with the title of a closed source one. If so, it records them as skipped, as mirrorProjectEntities does.
 //
 //proof:entities/prefetch-shortcut
 func entitiesInSync(entityName string, source, destination *GitlabInstance, sourceProject, destinationProject *gitlab.Project) bool {
@@ -253,6 +232,15 @@ func entitiesInSync(entityName string, source, destination *GitlabInstance, sour
 
 	for _, key := range sourceKeys {
 		if _, ok := held[key]; !ok {
+			return false
+		}
+	}
+
+	if entityName == telemetry.EntityIssue {
+		open := destination.discovery.entityKeys.titles(destinationProject.PathWithNamespace, false)
+		closed := source.discovery.entityKeys.titles(sourceProject.PathWithNamespace, true)
+
+		if slices.ContainsFunc(closed, func(title string) bool { return slices.Contains(open, title) }) {
 			return false
 		}
 	}

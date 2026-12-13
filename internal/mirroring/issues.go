@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
+	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
@@ -66,16 +67,20 @@ func (g *GitlabInstance) FetchProjectIssuesTitles(project *gitlab.Project) (map[
 		return nil, err
 	}
 
-	// Create a map of existing issue titles for quick lookup
-	issueTitles := make(map[string]struct{})
+	return issueTitleSet(issues), nil
+}
+
+// issueTitleSet returns the titles of issues, for quick lookup.
+func issueTitleSet(issues []*gitlab.Issue) map[string]struct{} {
+	titles := make(map[string]struct{}, len(issues))
 
 	for _, issue := range issues {
 		if issue != nil {
-			issueTitles[issue.Title] = struct{}{}
+			titles[issue.Title] = struct{}{}
 		}
 	}
 
-	return issueTitles, nil
+	return titles
 }
 
 // ================
@@ -122,22 +127,83 @@ func (g *GitlabInstance) CloseIssue(project *gitlab.Project, issue *gitlab.Issue
 }
 
 // ================
+//     STATE
+// ================
+
+// issueCopy identifies the copies of an issue: the ones with its title and description.
+type issueCopy struct {
+	title       string
+	description string
+}
+
+// issuesToClose returns the destination issues still open although every source
+// issue they are copies of is closed, as an issue whose closing failed is.
+//
+//proof:entities/closed-issues-converge
+func issuesToClose(source, destination []*gitlab.Issue) []*gitlab.Issue {
+	closed := make(map[issueCopy]bool, len(source))
+
+	for _, issue := range source {
+		if issue == nil {
+			continue
+		}
+
+		key := issueCopy{issue.Title, issue.Description}
+		every, seen := closed[key]
+		closed[key] = isClosed(issue) && (every || !seen)
+	}
+
+	var stillOpen []*gitlab.Issue
+
+	for _, issue := range destination {
+		if issue != nil && !isClosed(issue) && closed[issueCopy{issue.Title, issue.Description}] {
+			stillOpen = append(stillOpen, issue)
+		}
+	}
+
+	return stillOpen
+}
+
+func isClosed(issue *gitlab.Issue) bool {
+	return issue.State == string(gitlab.ClosedEventType)
+}
+
+// ================
 //    CONTROLLER
 // ================
 
 // MirrorIssues mirrors issues from the source project to the destination project.
-// It fetches existing issues from the destination project and creates new issues for those that do not.
+// It fetches existing issues from the destination project, creates new issues for
+// those that do not, and closes the copies of closed issues left open.
 func (g *GitlabInstance) MirrorIssues(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project) {
 	if entitiesInSync(telemetry.EntityIssue, sourceGitlab, g, sourceProject, destinationProject) {
 		return
 	}
 
+	var existing []*gitlab.Issue
+
 	mirrorProjectEntities(
 		telemetry.EntityIssue,
 		sourceProject,
 		destinationProject,
-		g.FetchProjectIssuesTitles,
-		sourceGitlab.FetchProjectIssues,
+		func(project *gitlab.Project) (map[string]struct{}, error) {
+			issues, err := g.FetchProjectIssues(project)
+			if err != nil {
+				return nil, err
+			}
+
+			existing = issues
+
+			return issueTitleSet(issues), nil
+		},
+		func(project *gitlab.Project) ([]*gitlab.Issue, error) {
+			issues, err := sourceGitlab.FetchProjectIssues(project)
+			if err == nil {
+				g.closeIssues(destinationProject, issuesToClose(issues, existing))
+			}
+
+			return issues, err
+		},
 		func(issue *gitlab.Issue) string {
 			return issue.Title
 		},
@@ -146,4 +212,13 @@ func (g *GitlabInstance) MirrorIssues(sourceGitlab *GitlabInstance, sourceProjec
 		},
 		createSequentially,
 	)
+}
+
+// closeIssues closes issues of the destination project, reporting each failure.
+func (g *GitlabInstance) closeIssues(project *gitlab.Project, issues []*gitlab.Issue) {
+	for _, issue := range issues {
+		err := g.CloseIssue(project, issue)
+		telemetry.RecordEntity(telemetry.EntityIssue, telemetry.OperationSync, telemetry.OutcomeOf(err))
+		helpers.Report(err)
+	}
 }

@@ -14,25 +14,35 @@ import (
 )
 
 // maxRedirects mirrors the net/http default redirect limit.
-const maxRedirects = 10
+const (
+	maxRedirects = 10
+	schemeHTTPS  = "https"
+)
 
-// stripTokenOnCrossHostRedirect keeps the instance token from following a redirect
-// to another host. net/http only drops Authorization and Cookie there (and keeps them
-// for subdomains), so the Private-Token header the client sets would otherwise reach
-// whatever host the instance redirects to - a release asset download, for instance,
-// is redirected to the URL of the release link, which can be anything.
+// stripTokenOnCrossHostRedirect removes the instance token from a redirect that
+// leaves the host of the first request, or downgrades it from https. net/http only
+// drops Authorization and Cookie on another host (and keeps them for subdomains
+// and across schemes), while the client also sets the Private-Token header.
+//
+//proof:credentials/token-stays-on-channel
 func stripTokenOnCrossHostRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
 		return errors.New("stopped after 10 redirects")
 	}
 
-	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+	if !sameSecureChannel(via[0].URL, req.URL) {
 		req.Header.Del(gitlab.AccessTokenHeaderName)
 		req.Header.Del("Authorization")
 		req.Header.Del("Job-Token")
 	}
 
 	return nil
+}
+
+// sameSecureChannel reports whether next reaches the host of first without
+// dropping https.
+func sameSecureChannel(first, next *url.URL) bool {
+	return strings.EqualFold(first.Host, next.Host) && (first.Scheme != schemeHTTPS || next.Scheme == schemeHTTPS)
 }
 
 // acquireAssetTransfer blocks until an asset transfer slot is available and

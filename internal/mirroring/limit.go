@@ -156,7 +156,7 @@ func effectivePort(u *url.URL) string {
 	switch strings.ToLower(u.Scheme) {
 	case "http":
 		return "80"
-	case "https":
+	case schemeHTTPS:
 		return "443"
 	default:
 		return ""

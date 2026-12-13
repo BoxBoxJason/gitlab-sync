@@ -65,7 +65,7 @@ func TestPrefetchEntityKeys(t *testing.T) {
 		"team/app": {DestinationPath: "copy/app", MirrorIssues: new(true), MirrorReleases: new(true)},
 	}}
 
-	prefetchEntityKeys(source, destination, mapping)
+	prefetchProjects(source, destination, mapping)
 
 	if keys, ok := source.discovery.entityKeys.get(telemetry.EntityIssue, "team/app"); !ok || len(keys) != 1 {
 		t.Errorf("source issue keys = %v, %t; want [a]", keys, ok)

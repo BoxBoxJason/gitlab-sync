@@ -138,6 +138,12 @@ func (g *GitlabInstance) syncGroupAttributes(sourceGroup, destinationGroup *gitl
 //
 //nolint:dupl // groups and projects have distinct, parallel membership APIs
 func (g *GitlabInstance) ClaimOwnershipToGroup(group *gitlab.Group) error {
+	if g.discovery.owned.has(ownedGroup, group.FullPath) {
+		zap.L().Debug("Already a direct owner of the group", zap.String("group", group.FullPath), zap.Int64("userID", g.UserID))
+
+		return nil
+	}
+
 	zap.L().Debug("Claiming ownership of group", zap.String("group", group.FullPath), zap.Int64("userID", g.UserID))
 
 	accessLevel := new(gitlab.AccessLevelValue(ownerAccessLevel))

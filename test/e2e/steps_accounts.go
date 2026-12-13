@@ -25,6 +25,7 @@ func (s *steps) registerAccountSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the `+role+` token is unknown to the instance$`, s.unknownToken)
 	scenario.Step(`^the `+role+` token only has the scope "([^"]+)"$`, s.scopedToken)
 	scenario.Step(`^the destination project "([^"]+)" has the authenticated user as developer$`, s.developerMember)
+	scenario.Step(`^the authenticated user is demoted to developer of the destination project "([^"]+)"$`, s.demoteToDeveloper)
 	scenario.Step(`^the destination project "([^"]+)" has a protected default branch$`, s.protectedDefaultBranch)
 	scenario.Step(`^the `+role+` cannot be reached$`, s.unreachable)
 	scenario.Step(`^the `+role+` answers (\d+)(?: (\d+) times?)? on `+method+` (\S+)$`, s.fault)
@@ -212,6 +213,24 @@ func (s *steps) developerMember(name string) error {
 	})
 	if err != nil {
 		return fmt.Errorf("add the developer of %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// demoteToDeveloper lowers the access level of the authenticated user, a
+// direct member of the project already, to developer.
+func (s *steps) demoteToDeveloper(name string) error {
+	userID, err := s.w.destinationUserID()
+	if err != nil {
+		return err
+	}
+
+	_, _, err = s.w.env.client.ProjectMembers.EditProjectMember(s.w.fullPath(roleDestination, name), userID, &gitlab.EditProjectMemberOptions{
+		AccessLevel: new(gitlab.DeveloperPermissions),
+	})
+	if err != nil {
+		return fmt.Errorf("demote the authenticated user to developer of %s: %w", name, err)
 	}
 
 	return nil

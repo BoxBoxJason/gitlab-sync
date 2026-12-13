@@ -28,21 +28,12 @@ const (
 	// next to the repository, never inside it, so discarding a broken entry
 	// cannot delete the lock protecting it.
 	cacheLockSuffix = ".lock"
-	// cacheStaleLockSuffix names the throwaway path a stale lock is renamed to
-	// before being removed.
-	cacheStaleLockSuffix = ".stale"
 	// lastUsedFileName is written inside a cache entry after every successful
 	// sync; its modification time is the age the pruner works from.
 	lastUsedFileName = "gitlab-sync-last-used"
 	// unknownHostDir holds the entries of repository URLs that carry no host,
 	// such as the file:// URLs used by the tests.
 	unknownHostDir = "_local"
-	// lockHeartbeatInterval is how often the holder of a lock refreshes it.
-	lockHeartbeatInterval = 30 * time.Second
-	// lockStaleAfter is how long a lock may go unrefreshed before it is taken to
-	// belong to a run that died. It is comfortably above the heartbeat interval
-	// so a loaded machine cannot make a live lock look abandoned.
-	lockStaleAfter = 5 * time.Minute
 	// lockPollInterval is how long a run waits before re-checking a held lock.
 	lockPollInterval = 500 * time.Millisecond
 	// lockWaitTimeout caps how long a run waits for another run to release the

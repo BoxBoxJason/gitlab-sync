@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -69,37 +70,45 @@ func TestGitCacheTryLockIsExclusive(t *testing.T) {
 	}
 
 	secondRelease()
-
-	if _, err = os.Stat(entry + cacheLockSuffix); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the lock file outlived the lock (stat error: %v)", err)
-	}
 }
 
-// TestBreakStaleLock covers the recovery path for a lock left behind by a run
-// that died: the lock file is there, but nothing refreshes it any more.
-func TestBreakStaleLock(t *testing.T) {
+// TestLockLeftByADeadRunIsFree checks that a lock file nobody holds, as a run
+// that died leaves behind, is taken at once by exactly one of many runs.
+func TestLockLeftByADeadRunIsFree(t *testing.T) {
 	t.Parallel()
 
-	lockPath := filepath.Join(t.TempDir(), "repo.git.lock")
+	const rounds, processes = 50, 8
 
-	if err := os.WriteFile(lockPath, []byte("1234\n"), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "repo.git.lock")
+
+	err := os.WriteFile(path, []byte("1234\n"), 0o600)
+	if err != nil {
 		t.Fatalf("failed to write the lock file: %v", err)
 	}
 
-	if breakStaleLock(lockPath) {
-		t.Error("a freshly refreshed lock was broken")
-	}
+	for round := range rounds {
+		var wg sync.WaitGroup
 
-	stale := time.Now().Add(-2 * lockStaleAfter)
-	if err := os.Chtimes(lockPath, stale, stale); err != nil {
-		t.Fatalf("failed to age the lock file: %v", err)
-	}
+		acquired := make(chan *fileLock, processes)
 
-	if !breakStaleLock(lockPath) {
-		t.Error("a stale lock was not broken")
-	}
+		for range processes {
+			wg.Go(func() {
+				lock, lockErr := acquireFileLock(path, 0)
+				if lockErr == nil {
+					acquired <- lock
+				}
+			})
+		}
 
-	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the stale lock file was not removed (stat error: %v)", err)
+		wg.Wait()
+		close(acquired)
+
+		if count := len(acquired); count != 1 {
+			t.Fatalf("round %d: %d holders of the same lock", round, count)
+		}
+
+		for lock := range acquired {
+			lock.release()
+		}
 	}
 }

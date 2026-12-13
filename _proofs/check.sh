@@ -48,8 +48,8 @@ check_refs() {
         # Comments are left out, so only a code change makes a proof stale.
         current=$(grep -v '^[[:space:]]*//' <<<"$source" | sha256sum | cut -c1-16)
         if [[ $mode == update ]]; then
-            awk -F'\t' -v OFS='\t' -v id="$id" -v func_="$func" -v hash="$current" \
-                '$1 == id && $4 == func_ { $5 = hash } { print }' "_proofs/$domain/invariants.tsv" >"_proofs/$domain/.index"
+            awk -F'\t' -v OFS='\t' -v id="$id" -v file="$file" -v func_="$func" -v hash="$current" \
+                '$1 == id && $3 == file && $4 == func_ { $5 = hash } { print }' "_proofs/$domain/invariants.tsv" >"_proofs/$domain/.index"
             mv "_proofs/$domain/.index" "_proofs/$domain/invariants.tsv"
         elif [[ $hash != "$current" ]]; then
             fail "$domain/$id: $func changed since its proof was checked (re-read it, then: check.sh update)"

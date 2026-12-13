@@ -27,6 +27,8 @@ var reportedSeverity atomic.Int32
 // errors at ERROR, everything else at WARN), and records its severity so
 // ExitCode can pick the right process exit status at the end of the run.
 // A nil err is ignored.
+//
+//proof:reporting/exit-worst-severity
 func Report(err error) {
 	if err == nil {
 		return

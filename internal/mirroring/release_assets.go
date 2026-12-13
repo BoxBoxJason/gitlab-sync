@@ -218,6 +218,8 @@ func (g *GitlabInstance) DeleteStaleReleaseAsset(destinationProject *gitlab.Proj
 // deleteLinkedPackageFile deletes the file a deleted destination release link points
 // to, when that file is a generic package file of the destination project that no
 // source link is copied to (referenced, see referencedPackageFiles).
+//
+//proof:releases/referenced-files-survive
 func (g *GitlabInstance) deleteLinkedPackageFile(destinationProject *gitlab.Project, link *gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) error {
 	packageFile, ok := g.ownGenericPackageFile(destinationProject, link.URL)
 	if !ok {

@@ -233,6 +233,8 @@ func (g *GitlabInstance) storeProjectDetails(projects []projectEntityKeys) {
 // entitiesInSync tells, from the prefetched keys, whether the destination
 // project already holds every issue or release (entityName) of the source
 // project. If so, it records them as skipped, as mirrorProjectEntities does.
+//
+//proof:entities/prefetch-shortcut
 func entitiesInSync(entityName string, source, destination *GitlabInstance, sourceProject, destinationProject *gitlab.Project) bool {
 	sourceKeys, known := source.discovery.entityKeys.get(entityName, sourceProject.PathWithNamespace)
 	if !known {

@@ -42,6 +42,8 @@ func (g *GitlabInstance) GetParentNamespaceID(projectOrGroupPath string) (int64,
 // closest existing ancestor, so it is never more visible than that ancestor; a
 // missing top-level group uses fallbackVisibility, the visibility of the resource
 // being created.
+//
+//proof:groups/missing-group-created-once
 func (g *GitlabInstance) EnsureParentNamespaceID(projectOrGroupPath string, fallbackVisibility gitlab.VisibilityValue) (int64, error) {
 	parentPath := filepath.Dir(projectOrGroupPath)
 	if parentPath == "." || parentPath == "/" {
@@ -68,6 +70,8 @@ func (g *GitlabInstance) EnsureParentNamespaceID(projectOrGroupPath string, fall
 
 // ensureGroup returns the group at groupPath, looking it up on the instance or
 // creating it (and its missing ancestors) when needed. Callers must hold muEnsureGroups.
+//
+//proof:groups/parent-visibility
 func (g *GitlabInstance) ensureGroup(groupPath string, fallbackVisibility gitlab.VisibilityValue) (*gitlab.Group, error) {
 	if group := g.GetGroup(groupPath); group != nil {
 		return group, nil

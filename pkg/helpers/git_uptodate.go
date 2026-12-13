@@ -128,6 +128,8 @@ func pushableNamespace(name plumbing.ReferenceName) (string, bool) {
 // A source with nothing to push is only in sync with a destination holding no
 // branch or tag either: a source that was emptied is never taken for an up to
 // date one, and its mirroring fails as the clone of an empty repository does.
+//
+//proof:git/push-converges
 func refsInSync(source, destination []*plumbing.Reference, pushOptions MirrorPushOptions) bool {
 	if !sourceRefsHeld(source, destination) {
 		return false
@@ -205,6 +207,8 @@ func staleRefsLeft(source, destination []*plumbing.Reference) bool {
 //
 // The refspecs are not forced: the fetch forces its updates through
 // FetchOptions.Force instead (see mirrorFetchRefSpec).
+//
+//proof:git/push-converges
 func fetchRefSpecs(sourceRefs []*plumbing.Reference) []config.RefSpec {
 	namespaces := pushableNamespaces(sourceRefs)
 	if len(namespaces) == 0 {

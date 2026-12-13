@@ -1,0 +1,2 @@
+# id	status	file	function	hash	statement
+prefetch-shortcut	proven	internal/mirroring/prefetch.go	entitiesInSync	6abdb396e147d124	True exactly when the full mirroring would create nothing.

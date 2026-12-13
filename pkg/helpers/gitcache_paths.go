@@ -13,6 +13,8 @@ import (
 //
 // Every segment is sanitised, and the result is checked against the cache root,
 // so a repository URL can never place an entry outside of the cache.
+//
+//proof:cache/entry-stays-under-root
 func (c *GitCache) repoPath(sourceURL string) (string, error) {
 	segments := repoURLSegments(sourceURL)
 	if len(segments) == 0 {
@@ -107,6 +109,8 @@ func appendSanitizedSegment(segments []string, segment, fallback string) []strin
 // sanitizePathSegment reduces a single URL segment to a safe directory name:
 // anything outside [A-Za-z0-9._-] becomes an underscore, and the "." and ".."
 // traversal segments are rejected outright.
+//
+//proof:cache/entry-stays-under-root
 func sanitizePathSegment(segment string) string {
 	sanitized := strings.Map(func(char rune) rune {
 		switch {

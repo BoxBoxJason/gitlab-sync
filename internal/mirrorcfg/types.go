@@ -189,6 +189,8 @@ func ConvertVisibility(visibility *string) gitlab.VisibilityValue {
 
 // StringArraysMatchValues checks if two string arrays match in values
 // It returns true if both arrays have the same values, regardless of order.
+//
+//proof:mapping/topic-comparison
 func StringArraysMatchValues(array1, array2 []string) bool {
 	if len(array1) != len(array2) {
 		return false

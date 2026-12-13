@@ -1,0 +1,2 @@
+# id	status	file	function	hash	statement
+topic-comparison	proven	internal/mirrorcfg/types.go	StringArraysMatchValues	68a903a33e43a2c1	On duplicate-free lists it is set equality.

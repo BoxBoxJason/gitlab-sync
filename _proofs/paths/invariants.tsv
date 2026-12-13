@@ -2,3 +2,4 @@
 closest-group-filter	proven	internal/mirroring/discover_store.go	closestGroupFilter	d48e3726cbd096d9	Returns the deepest group filter at or above a path, and none when there is none.
 root-filters-cover	proven	internal/mirroring/discover_store.go	rootGroupFilters	42c9a9bd0d30b493	Every group filter is under exactly one root.
 parents-sort-first	proven	internal/mirroring/groups.go	CreateGroups	0f102e1c87cffae2	Sorted destination paths list a parent before its children.
+closest-group-filter	proven	pkg/helpers/formats.go	MatchPathAgainstFilters	38b96906e0b2c7e0	The REST listings match the deepest group filter at or above a path, by whole segments.

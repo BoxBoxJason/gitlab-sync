@@ -21,10 +21,10 @@ const graphQLPathsPerQuery = 50
 // discoveryState tells how the groups and projects of an instance were found.
 type discoveryState struct {
 	// owned are the destination groups and projects the user directly owns
-	// (see prefetchOwnership).
+	// (see prefetchGroupOwnership and prefetchProjects).
 	owned owned
 	// entityKeys are the prefetched issue titles and release tags of the
-	// projects (see prefetchEntityKeys).
+	// projects (see prefetchProjects).
 	entityKeys entityKeys
 	// withGraphQL is set when the groups and projects were found by the GraphQL
 	// discovery (see discover) rather than the REST listings.

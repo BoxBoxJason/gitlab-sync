@@ -1,6 +1,7 @@
 package mirroring
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -9,6 +10,7 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
 )
 
 func TestOwnedBy(t *testing.T) {
@@ -101,5 +103,81 @@ func TestPrefetchGroupOwnership(t *testing.T) {
 
 	if instance.discovery.owned.has(ownedGroup, "copy/sub") {
 		t.Error("a group another user owns is known as owned")
+	}
+}
+
+// TestPrefetchProjectOwners checks that the owners of the destination projects
+// are read along with their entity keys, and that an instance that cannot
+// answer the owners still gives the entity keys.
+func TestPrefetchProjectOwners(t *testing.T) {
+	t.Parallel()
+
+	for _, ownersAnswered := range []bool{true, false} {
+		mux, instance := setupEmptyTestServer(t, RoleDestination)
+
+		mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+
+				return
+			}
+
+			members := ""
+			if strings.Contains(string(body), "projectMembers") {
+				if !ownersAnswered {
+					writeJSONResponse(w, http.StatusOK, `{"errors": [{"message": "unknown argument accessLevels"}]}`)
+
+					return
+				}
+
+				members = `, "members": {"pageInfo": {"hasNextPage": false}, "nodes": [{"user": {"id": "gid://gitlab/User/1"}}]}`
+			}
+
+			writeJSONResponse(w, http.StatusOK, `{"data": {"projects": {"nodes": [{"fullPath": "copy/app",
+				"issues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"title": "a"}]},
+				"releases": {"pageInfo": {"hasNextPage": false}, "nodes": []}`+members+`}]}}}`)
+		})
+
+		instance.prefetchProjectDetails([]string{"copy/app"}, projectDetailsQuery)
+
+		if got := instance.discovery.owned.has(ownedProject, "copy/app"); got != ownersAnswered {
+			t.Errorf("owners answered %t: project known as owned = %t", ownersAnswered, got)
+		}
+
+		if _, ok := instance.discovery.entityKeys.get(telemetry.EntityIssue, "copy/app"); !ok {
+			t.Errorf("owners answered %t: the issue keys were not prefetched", ownersAnswered)
+		}
+	}
+}
+
+// TestPrefetchProjectOwnersOnly checks that the projects whose owners alone are
+// of use are read without their issues and releases, and are not known as
+// holding none.
+func TestPrefetchProjectOwnersOnly(t *testing.T) {
+	t.Parallel()
+
+	mux, instance := setupEmptyTestServer(t, RoleDestination)
+
+	mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || strings.Contains(string(body), "issues") {
+			w.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
+
+		writeJSONResponse(w, http.StatusOK, `{"data": {"projects": {"nodes": [{"fullPath": "copy/app",
+			"members": {"pageInfo": {"hasNextPage": false}, "nodes": [{"user": {"id": "gid://gitlab/User/1"}}]}}]}}}`)
+	})
+
+	instance.prefetchProjectDetails([]string{"copy/app"}, ownersQuery)
+
+	if !instance.discovery.owned.has(ownedProject, "copy/app") {
+		t.Error("the project is not known as owned")
+	}
+
+	if _, ok := instance.discovery.entityKeys.get(telemetry.EntityIssue, "copy/app"); ok {
+		t.Error("the issue keys of a project read for its owners alone are known")
 	}
 }

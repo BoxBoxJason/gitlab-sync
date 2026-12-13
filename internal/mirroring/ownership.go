@@ -13,7 +13,8 @@ import (
 )
 
 // owned holds the destination groups and projects the user running gitlab-sync
-// is known to be a direct owner of, by path (see prefetchOwnership).
+// is known to be a direct owner of, by path (see prefetchGroupOwnership and
+// prefetchProjects).
 type owned struct {
 	paths map[string]struct{}
 	mu    sync.RWMutex

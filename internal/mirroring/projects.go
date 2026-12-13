@@ -217,7 +217,7 @@ func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
 // would otherwise never be promoted to Owner. It tries EditProjectMember first to upgrade an
 // existing direct membership, falling back to AddProjectMember when the user isn't a direct
 // member yet. Nothing is written when the user is known to be a direct owner already (see
-// prefetchOwnership).
+// prefetchProjects).
 //
 //nolint:dupl // groups and projects have distinct, parallel membership APIs
 func (g *GitlabInstance) ClaimOwnershipToProject(project *gitlab.Project) error {

@@ -109,6 +109,8 @@ func (g *GitlabInstance) FetchAndProcessGroupsSmallInstance(groupFilters map[str
 }
 
 // FetchAllGroupsSmallInstance retrieves all groups from the small GitLab instance.
+//
+//proof:listings/every-page-is-read
 func (g *GitlabInstance) FetchAllGroupsSmallInstance() ([]*gitlab.Group, error) {
 	zap.L().Debug("Fetching all groups from GitLab instance", zap.String(RoleKey, g.Role))
 
@@ -130,7 +132,7 @@ func (g *GitlabInstance) FetchAllGroupsSmallInstance() ([]*gitlab.Group, error) 
 
 		allGroups = append(allGroups, groups...)
 
-		if resp.CurrentPage >= resp.TotalPages {
+		if resp.NextPage == 0 {
 			break
 		}
 
@@ -229,6 +231,8 @@ func (g *GitlabInstance) FetchAndProcessGroupRecursive(gid any, fetchOriginPath 
 
 // FetchAndProcessGroupSubgroups retrieves all subgroups of a group
 // and processes them to store in the instance cache.
+//
+//proof:listings/every-page-is-read
 func (g *GitlabInstance) FetchAndProcessGroupSubgroups(group *gitlab.Group, fetchOriginPath string, mirrorMapping *mirrorcfg.MirrorMapping, recursiveGroupWaitGroup *sync.WaitGroup) {
 	defer recursiveGroupWaitGroup.Done()
 
@@ -258,7 +262,7 @@ func (g *GitlabInstance) FetchAndProcessGroupSubgroups(group *gitlab.Group, fetc
 			}
 		}
 
-		if resp.CurrentPage >= resp.TotalPages {
+		if resp.NextPage == 0 {
 			break
 		}
 

@@ -24,6 +24,8 @@ const (
 // ================
 
 // FetchProjectReleases retrieves all releases for a project and returns them.
+//
+//proof:listings/every-page-is-read
 func (g *GitlabInstance) FetchProjectReleases(project *gitlab.Project) ([]*gitlab.Release, error) {
 	zap.L().Debug("Fetching releases for project", zap.String("project", project.PathWithNamespace))
 
@@ -44,7 +46,7 @@ func (g *GitlabInstance) FetchProjectReleases(project *gitlab.Project) ([]*gitla
 
 		releases = append(releases, fetchedReleases...)
 
-		if resp.CurrentPage >= resp.TotalPages {
+		if resp.NextPage == 0 {
 			break
 		}
 

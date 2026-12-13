@@ -2,6 +2,7 @@ package mirroring
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -146,19 +147,37 @@ func TestDirectAssetPath(t *testing.T) {
 func TestReleaseAssetVersion(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]string{
-		"v1.0.0":       "v1.0.0",
-		"release/1.0":  "release-1.0",
-		"v1..0 beta":   "v1.0-beta",
-		".hidden.":     "hidden",
-		"":             defaultReleaseAssetVersion,
-		"v1.0.0+build": "v1.0.0+build",
+	for _, tag := range []string{"v1.0.0", "v1.0.0+build"} {
+		if got := releaseAssetVersion(tag); got != tag {
+			t.Errorf("releaseAssetVersion(%q) = %q, want the tag", tag, got)
+		}
 	}
 
-	for tag, want := range tests {
-		if got := releaseAssetVersion(tag); got != want {
-			t.Errorf("releaseAssetVersion(%q) = %q, want %q", tag, got, want)
+	suffixed := map[string]string{
+		"release/1.0": "release-1.0+",
+		"v1..0 beta":  "v1.0-beta+",
+		".hidden.":    "hidden+",
+		"":            defaultReleaseAssetVersion + "+",
+	}
+	for tag, prefix := range suffixed {
+		if got := releaseAssetVersion(tag); !strings.HasPrefix(got, prefix) || !hasVersionDigest(got) {
+			t.Errorf("releaseAssetVersion(%q) = %q, want %q and a digest", tag, got, prefix)
 		}
+	}
+
+	// A tag spelled like the version of another one.
+	other := releaseAssetVersion("release/1.0")
+
+	tags := []string{"release/1.0", "release-1.0", "release 1.0", other}
+	versions := make(map[string]string, len(tags))
+
+	for _, tag := range tags {
+		version := releaseAssetVersion(tag)
+		if previous, ok := versions[version]; ok {
+			t.Errorf("tags %q and %q share the version %q", previous, tag, version)
+		}
+
+		versions[version] = tag
 	}
 }
 
@@ -211,7 +230,7 @@ func TestPlanReleaseAssets(t *testing.T) {
 	}
 	for name, fileName := range expectedFiles {
 		plan := byName[name]
-		want := genericPackageFile{Name: releaseAssetsPackageName, Version: "release-1.0", FileName: fileName}
+		want := genericPackageFile{Name: releaseAssetsPackageName, Version: releaseAssetVersion("release/1.0"), FileName: fileName}
 		if plan.Kind != releaseAssetInstanceFile || plan.Package != want {
 			t.Errorf("%s: got kind %d package %+v, want instance file %+v", name, plan.Kind, plan.Package, want)
 		}

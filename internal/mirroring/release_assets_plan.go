@@ -2,6 +2,8 @@ package mirroring
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"path"
@@ -20,6 +22,13 @@ const (
 	// releaseAssetInstanceFile links point to any other file of the source instance:
 	// the file is stored in the releaseAssetsPackageName generic package.
 	releaseAssetInstanceFile
+)
+
+const (
+	// versionDigestSeparator and versionDigestBytes shape the digest suffix of a
+	// release asset version.
+	versionDigestSeparator = "+"
+	versionDigestBytes     = 8
 )
 
 // genericPackageFile identifies a file of a generic package.
@@ -156,14 +165,37 @@ func sanitizePackageComponent(value string) string {
 	return strings.Trim(sanitized, ".")
 }
 
-// releaseAssetVersion returns the generic package version used to store the assets of the release tagged tagName.
+// releaseAssetVersion returns the generic package version used to store the
+// assets of the release tagged tagName. Distinct tags get distinct versions: a
+// tag that is not a valid version, or that reads like a suffixed one, is
+// sanitized and suffixed with a digest of the tag.
+//
+//proof:releases/versions-are-distinct
 func releaseAssetVersion(tagName string) string {
 	version := sanitizePackageComponent(tagName)
-	if version == "" {
-		return defaultReleaseAssetVersion
+	if version == tagName && version != "" && !hasVersionDigest(version) {
+		return version
 	}
 
-	return version
+	if version == "" {
+		version = defaultReleaseAssetVersion
+	}
+
+	digest := sha256.Sum256([]byte(tagName))
+
+	return version + versionDigestSeparator + hex.EncodeToString(digest[:versionDigestBytes])
+}
+
+// hasVersionDigest reports whether version ends like a suffixed version.
+func hasVersionDigest(version string) bool {
+	index := len(version) - len(versionDigestSeparator) - hex.EncodedLen(versionDigestBytes)
+	if index < 0 || !strings.HasPrefix(version[index:], versionDigestSeparator) {
+		return false
+	}
+
+	_, err := hex.DecodeString(version[index+len(versionDigestSeparator):])
+
+	return err == nil
 }
 
 // releaseAssetBaseFileName picks the file name an instance file is stored under:

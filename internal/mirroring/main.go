@@ -20,6 +20,7 @@ const (
 )
 
 // mirroringInstances is the pair of GitLab instances taking part in a mirroring run.
+// When the connection to either fails, it still holds them, for the run summary.
 type mirroringInstances struct {
 	source      *GitlabInstance
 	destination *GitlabInstance
@@ -33,7 +34,7 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 
 	apiSlots := sharedAPISlots(gitlabMirrorArgs.SourceGitlabURL, gitlabMirrorArgs.DestinationGitlabURL, gitlabMirrorArgs.APIConcurrency)
 
-	sourceGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
+	sourceGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
 		GitlabURL:      gitlabMirrorArgs.SourceGitlabURL,
 		GitlabToken:    gitlabMirrorArgs.SourceGitlabToken,
 		Role:           RoleSource,
@@ -53,7 +54,7 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		destinationGitlabSize = InstanceSizeBig
 	}
 
-	destinationGitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
+	destinationGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
 		GitlabURL:      gitlabMirrorArgs.DestinationGitlabURL,
 		GitlabToken:    gitlabMirrorArgs.DestinationGitlabToken,
 		Role:           RoleDestination,
@@ -68,7 +69,16 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		return mirroringInstances{}, err
 	}
 
-	return mirroringInstances{source: sourceGitlabInstance, destination: destinationGitlabInstance}, nil
+	// Built, they count their requests from here on: kept even when the
+	// connection fails, so the run summary reports what it sent.
+	instances := mirroringInstances{source: sourceGitlabInstance, destination: destinationGitlabInstance}
+
+	err = sourceGitlabInstance.identify(gitlabMirrorArgs.SourceGitlabToken)
+	if err == nil {
+		err = destinationGitlabInstance.identify(gitlabMirrorArgs.DestinationGitlabToken)
+	}
+
+	return instances, err
 }
 
 func setPullMirrorAvailability(destinationGitlabInstance *GitlabInstance, gitlabMirrorArgs *mirrorcfg.ParserArgs) error {
@@ -162,6 +172,11 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 	endFetchPhase := telemetry.TimePhase(telemetry.PhaseFetch)
 
 	instances, err := createMirroringInstances(gitlabMirrorArgs)
+
+	// Logged however the run ends, early stops included (a failed connection
+	// too): the requests they made count as well.
+	defer logRunSummary(started, instances.source, instances.destination)
+
 	if err != nil {
 		helpers.ReportBlocking(err)
 
@@ -169,10 +184,6 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 	}
 
 	sourceGitlabInstance, destinationGitlabInstance := instances.source, instances.destination
-
-	// Logged however the run ends from here on, early stops included: the
-	// requests they made count too.
-	defer logRunSummary(started, sourceGitlabInstance, destinationGitlabInstance)
 
 	err = setPullMirrorAvailability(destinationGitlabInstance, gitlabMirrorArgs)
 	if err != nil {

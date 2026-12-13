@@ -14,28 +14,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-const (
-	defaultCommits = 1500
-	// The synthetic history: every commit rewrites a few lines of a few files,
-	// which gives git deltas to compute, and every hundredth commit is tagged.
-	filesPerCommit = 4
-	linesPerChange = 3
-	files          = 200
-	fileLines      = 400
-	tagEvery       = 100
-	firstTimestamp = 1700000000
-	readTimeout    = time.Minute
-)
+const readTimeout = time.Minute
+
+// errMissingTool is a missing git or git http-backend: the benchmarks are
+// skipped instead of failed, as they cannot run on that machine at all.
+var errMissingTool = errors.New("missing tool")
 
 // server serves the bare repositories under root over smart HTTP.
 type server struct {
+	http   *http.Server
 	root   string
 	url    string
 	source string
@@ -47,8 +40,18 @@ var (
 	errSetup  error
 )
 
+// TestMain stops the server and removes its repositories once every benchmark ran.
+func TestMain(m *testing.M) {
+	m.Run()
+
+	if shared != nil {
+		shared.close()
+	}
+}
+
 // setup starts the HTTP server and prepares the source repository, once for
-// every benchmark of the process. It skips the benchmark when git is missing.
+// every benchmark of the process. It skips the benchmark when git is missing,
+// and fails it on any other setup error.
 func setup(b *testing.B) *server {
 	b.Helper()
 
@@ -56,8 +59,12 @@ func setup(b *testing.B) *server {
 		shared, errSetup = start(context.Background())
 	})
 
-	if errSetup != nil {
+	switch {
+	case errors.Is(errSetup, errMissingTool):
 		b.Skip(errSetup)
+	case errSetup != nil:
+		b.Fatal(errSetup)
+	default:
 	}
 
 	return shared
@@ -73,6 +80,20 @@ func start(ctx context.Context) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create the server root: %w", err)
 	}
+
+	srv, err := serve(ctx, root, backend)
+	if err != nil {
+		removeRoot(root)
+
+		return nil, err
+	}
+
+	return srv, nil
+}
+
+// serve prepares the source repository under root and serves root with backend.
+func serve(ctx context.Context, root, backend string) (*server, error) {
+	var err error
 
 	sourcePath := filepath.Join(root, "source.git")
 
@@ -108,117 +129,41 @@ func start(ctx context.Context) (*server, error) {
 
 	url := "http://" + listener.Addr().String()
 
-	return &server{root: root, url: url, source: url + "/source.git"}, nil
+	return &server{http: httpServer, root: root, url: url, source: url + "/source.git"}, nil
+}
+
+// close stops the server and removes the repositories it served.
+func (s *server) close() {
+	err := s.http.Close()
+	if err != nil {
+		log.Println("stop the benchmark server:", err)
+	}
+
+	removeRoot(s.root)
+}
+
+func removeRoot(root string) {
+	err := os.RemoveAll(root)
+	if err != nil {
+		log.Println("remove the benchmark repositories:", err)
+	}
 }
 
 // httpBackend locates git http-backend, which serves the repositories.
 func httpBackend(ctx context.Context) (string, error) {
 	out, err := exec.CommandContext(ctx, "git", "--exec-path").Output()
 	if err != nil {
-		return "", fmt.Errorf("git is required for the benchmarks: %w", err)
+		return "", fmt.Errorf("%w: git is required for the benchmarks: %w", errMissingTool, err)
 	}
 
 	backend := filepath.Join(strings.TrimSpace(string(out)), "git-http-backend")
 
 	_, err = os.Stat(backend)
 	if err != nil {
-		return "", fmt.Errorf("git http-backend is required for the benchmarks: %w", err)
+		return "", fmt.Errorf("%w: git http-backend is required for the benchmarks: %w", errMissingTool, err)
 	}
 
 	return backend, nil
-}
-
-func commitCount() int {
-	value, err := strconv.Atoi(os.Getenv("GITLAB_SYNC_BENCH_COMMITS"))
-	if err == nil && value > 0 {
-		return value
-	}
-
-	return defaultCommits
-}
-
-// synthesize writes a bare repository holding the given number of commits with
-// git fast-import. The content is pseudo-random but deterministic, so every run
-// measures the same repository.
-func synthesize(ctx context.Context, path string, commits int) error {
-	err := git(ctx, "", "init", "--quiet", "--bare", path)
-	if err != nil {
-		return err
-	}
-
-	importer := exec.CommandContext(ctx, "git", "fast-import", "--quiet")
-	importer.Dir = path
-	importer.Stdin = strings.NewReader(string(history(commits)))
-
-	out, err := importer.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("fast-import: %w: %s", err, out)
-	}
-
-	return git(ctx, path, "repack", "-adq")
-}
-
-// history returns the fast-import stream of the synthetic repository.
-func history(commits int) []byte {
-	random := rand.New(rand.NewPCG(1, 2))
-	contents := make([][]string, files)
-
-	for file := range contents {
-		contents[file] = make([]string, fileLines)
-		for line := range contents[file] {
-			contents[file][line] = randomLine(random)
-		}
-	}
-
-	var stream []byte
-
-	for commit := range commits {
-		// Consecutive commits on the same branch chain up on their own.
-		message := fmt.Sprintf("commit %d", commit)
-		stream = fmt.Appendf(stream, "commit refs/heads/main\nmark :%d\ncommitter Bench <bench@example.com> %d +0000\ndata %d\n%s\n",
-			commit+1, firstTimestamp+commit, len(message), message)
-
-		changed := make([]int, 0, files)
-		if commit == 0 {
-			for file := range files {
-				changed = append(changed, file)
-			}
-		} else {
-			for range filesPerCommit {
-				changed = append(changed, random.IntN(files))
-			}
-		}
-
-		for _, file := range changed {
-			for range linesPerChange {
-				contents[file][random.IntN(fileLines)] = randomLine(random)
-			}
-
-			body := strings.Join(contents[file], "\n")
-			stream = fmt.Appendf(stream, "M 644 inline src/file%03d.txt\ndata %d\n%s\n", file, len(body), body)
-		}
-
-		if commit%tagEvery == tagEvery-1 {
-			stream = fmt.Appendf(stream, "\nreset refs/tags/v%d\nfrom :%d\n", commit/tagEvery, commit+1)
-		}
-	}
-
-	return stream
-}
-
-func randomLine(random *rand.Rand) string {
-	const (
-		alphabet  = "abcdefghijklmnopqrstuvwxyz     "
-		minLength = 60
-		spread    = 40
-	)
-
-	line := make([]byte, minLength+random.IntN(spread))
-	for i := range line {
-		line[i] = alphabet[random.IntN(len(alphabet))]
-	}
-
-	return string(line)
 }
 
 // git runs the native git client in dir.
@@ -234,8 +179,25 @@ func git(ctx context.Context, dir string, args ...string) error {
 	return nil
 }
 
-// destination creates an empty bare repository accepting pushes and returns its URL.
-func (s *server) destination(b *testing.B) string {
+// repository is a bare repository the server serves.
+type repository struct {
+	url  string
+	path string
+}
+
+// remove deletes the repository. A benchmark removes each copy once done with
+// it: holding every copy until it ends could run out of disk space.
+func (r repository) remove(b *testing.B) {
+	b.Helper()
+
+	err := os.RemoveAll(r.path)
+	if err != nil {
+		b.Log(err)
+	}
+}
+
+// destination creates an empty bare repository accepting pushes.
+func (s *server) destination(b *testing.B) repository {
 	b.Helper()
 
 	name := fmt.Sprintf("dst-%d.git", rand.Int64())
@@ -250,14 +212,7 @@ func (s *server) destination(b *testing.B) string {
 		b.Fatal(err)
 	}
 
-	b.Cleanup(func() {
-		removeErr := os.RemoveAll(path)
-		if removeErr != nil {
-			b.Log(removeErr)
-		}
-	})
-
-	return s.url + "/" + name
+	return repository{url: s.url + "/" + name, path: path}
 }
 
 // sourceSize is the size of the source objects, reported as throughput.

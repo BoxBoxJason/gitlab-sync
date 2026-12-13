@@ -13,6 +13,28 @@ import (
 	"go.uber.org/zap"
 )
 
+// maxRedirects mirrors the net/http default redirect limit.
+const maxRedirects = 10
+
+// stripTokenOnCrossHostRedirect keeps the instance token from following a redirect
+// to another host. net/http only drops Authorization and Cookie there (and keeps them
+// for subdomains), so the Private-Token header the client sets would otherwise reach
+// whatever host the instance redirects to - a release asset download, for instance,
+// is redirected to the URL of the release link, which can be anything.
+func stripTokenOnCrossHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errors.New("stopped after 10 redirects")
+	}
+
+	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+		req.Header.Del(gitlab.AccessTokenHeaderName)
+		req.Header.Del("Authorization")
+		req.Header.Del("Job-Token")
+	}
+
+	return nil
+}
+
 // acquireAssetTransfer blocks until an asset transfer slot is available and
 // returns the function releasing it.
 func (g *GitlabInstance) acquireAssetTransfer() func() {

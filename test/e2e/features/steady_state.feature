@@ -43,3 +43,19 @@ Feature: Synchronizing an unchanged mapping again is cheap
     And the destination project "mirror/team/sub/three" has the same refs as the source project "team/sub/three"
     And run 2 sent at most 3 API requests to the source
     And run 2 sent at most 5 API requests to the destination
+
+  @observed
+  Scenario: an unchanged project with a warm cache transfers no git data
+    Given the destination has the group "mirror"
+    And the source has the project "team/app" with a commit on "main"
+    And the source project "team/app" has a commit on "feature"
+    And the mirror mapping:
+      """
+      {"projects": {"{source}/team/app": {"destination_path": "{destination}/mirror/app"}}}
+      """
+    When I run gitlab-sync with "--cache-dir {cache}"
+    And I run gitlab-sync with "--cache-dir {cache}"
+    Then the exit code is 0
+    And the destination project "mirror/app" has the same refs as the source project "team/app"
+    And run 2 downloaded nothing from the source
+    And run 2 pushed nothing to the destination

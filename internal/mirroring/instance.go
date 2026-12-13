@@ -1,10 +1,8 @@
 package mirroring
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
@@ -28,28 +26,7 @@ const (
 	// PremiumPlan is the GitLab premium plan name.
 	PremiumPlan      = "premium"
 	fetchWorkerCount = 2
-	// maxRedirects mirrors the net/http default redirect limit.
-	maxRedirects = 10
 )
-
-// stripTokenOnCrossHostRedirect keeps the instance token from following a redirect
-// to another host. net/http only drops Authorization and Cookie there (and keeps them
-// for subdomains), so the Private-Token header the client sets would otherwise reach
-// whatever host the instance redirects to - a release asset download, for instance,
-// is redirected to the URL of the release link, which can be anything.
-func stripTokenOnCrossHostRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= maxRedirects {
-		return errors.New("stopped after 10 redirects")
-	}
-
-	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
-		req.Header.Del(gitlab.AccessTokenHeaderName)
-		req.Header.Del("Authorization")
-		req.Header.Del("Job-Token")
-	}
-
-	return nil
-}
 
 // GitlabInstance is a GitLab instance (source or destination) with its API client, git access and caches.
 type GitlabInstance struct {
@@ -97,6 +74,22 @@ type GitlabInstanceOpts struct {
 // NewGitlabInstance creates a new GitlabInstance with the provided parameters
 // and initializes the GitLab client with a custom HTTP client.
 func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
+	gitlabInstance, err := buildGitlabInstance(initArgs)
+	if err != nil {
+		return nil, err
+	}
+
+	err = gitlabInstance.identify(initArgs.GitlabToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return gitlabInstance, nil
+}
+
+// buildGitlabInstance is NewGitlabInstance without the request asking who the
+// token belongs to (see identify).
+func buildGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 	// Times every API attempt and counts the retries, for this instance role.
 	// The interceptor wraps the leaf transport when the client is built, so the
 	// concurrency limiter added afterwards (limitConcurrency) sits outside it: the
@@ -135,16 +128,6 @@ func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 
 	gitlabInstance.countRequests() // under the limiter: counted once sent, retries included
 	gitlabInstance.limitConcurrency(initArgs, apiMetrics.RecordSlotWait)
-
-	if initArgs.GitlabToken != "" {
-		// Get the current user ID
-		user, _, userErr := gitlabClient.Users.CurrentUser()
-		if userErr != nil {
-			return nil, fmt.Errorf("failed to get current user: %w", userErr)
-		}
-
-		gitlabInstance.UserID = user.ID
-	}
 
 	return gitlabInstance, nil
 }
@@ -296,4 +279,21 @@ func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct
 	}()
 
 	waitGroup.Wait()
+}
+
+// identify records the ID of the user the token belongs to. It is the first
+// request sent to the instance, so it also checks the instance can be reached.
+func (g *GitlabInstance) identify(token string) error {
+	if token == "" {
+		return nil
+	}
+
+	user, _, err := g.Gitlab.Users.CurrentUser()
+	if err != nil {
+		return fmt.Errorf("failed to get current user: %w", err)
+	}
+
+	g.UserID = user.ID
+
+	return nil
 }

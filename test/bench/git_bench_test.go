@@ -14,6 +14,7 @@
 package bench
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -44,7 +45,11 @@ func BenchmarkMirrorFirstCopy(b *testing.B) {
 
 		b.StartTimer()
 
-		mirror(b, nil, srv.source, destination)
+		mirror(b, nil, srv.source, destination.url)
+
+		b.StopTimer()
+		destination.remove(b)
+		b.StartTimer()
 	}
 }
 
@@ -53,11 +58,12 @@ func BenchmarkMirrorFirstCopy(b *testing.B) {
 func BenchmarkMirrorUnchanged(b *testing.B) {
 	srv := setup(b)
 	destination := srv.destination(b)
+	b.Cleanup(func() { destination.remove(b) })
 
-	mirror(b, nil, srv.source, destination)
+	mirror(b, nil, srv.source, destination.url)
 
 	for b.Loop() {
-		mirror(b, nil, srv.source, destination)
+		mirror(b, nil, srv.source, destination.url)
 	}
 }
 
@@ -65,16 +71,17 @@ func BenchmarkMirrorUnchanged(b *testing.B) {
 func BenchmarkMirrorUnchangedCached(b *testing.B) {
 	srv := setup(b)
 	destination := srv.destination(b)
+	b.Cleanup(func() { destination.remove(b) })
 
 	cache, err := helpers.NewGitCache(b.TempDir(), 0)
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	mirror(b, cache, srv.source, destination)
+	mirror(b, cache, srv.source, destination.url)
 
 	for b.Loop() {
-		mirror(b, cache, srv.source, destination)
+		mirror(b, cache, srv.source, destination.url)
 	}
 }
 
@@ -84,23 +91,34 @@ func BenchmarkReferenceNativeGitFirstCopy(b *testing.B) {
 	srv := setup(b)
 	b.SetBytes(srv.sourceSize(b))
 
+	clone := filepath.Join(b.TempDir(), "clone.git")
+
 	for b.Loop() {
 		b.StopTimer()
 
 		destination := srv.destination(b)
-		clone := filepath.Join(b.TempDir(), "clone.git")
 
 		b.StartTimer()
 
 		err := git(b.Context(), "", "clone", "--quiet", "--mirror", srv.source, clone)
 		if err == nil {
 			// http.postBuffer avoids a chunked upload, which the CGI handler refuses.
-			err = git(b.Context(), clone, "-c", "http.postBuffer=2000000000", "push", "--quiet", "--force", destination,
+			err = git(b.Context(), clone, "-c", "http.postBuffer=2000000000", "push", "--quiet", "--force", destination.url,
 				"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 		}
 
 		if err != nil {
 			b.Fatal(err)
 		}
+
+		b.StopTimer()
+		destination.remove(b)
+
+		err = os.RemoveAll(clone)
+		if err != nil {
+			b.Fatal(err)
+		}
+
+		b.StartTimer()
 	}
 }

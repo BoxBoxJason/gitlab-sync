@@ -6,7 +6,9 @@ import (
 
 // GitStats counts the git transfers of a run.
 type GitStats struct {
-	// Clones, Fetches and Pushes count the git operations that reached a server.
+	// Clones, Fetches and Pushes count the git operations started, failed ones
+	// included: a clone of an unreachable server counts too. The byte counts
+	// tell what actually went over the wire.
 	Clones  int64
 	Fetches int64
 	Pushes  int64

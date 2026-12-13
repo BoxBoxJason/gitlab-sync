@@ -16,9 +16,13 @@ import (
 // retries included, so the run can report what it cost (see logRunSummary).
 //
 // It wraps the transport of the API client, under the concurrency limiter:
-// every attempt the retrying client makes goes through it once.
+// every attempt the retrying client makes goes through it once. That client
+// also downloads release assets from web routes and follows their redirects,
+// possibly to object storage on another host: only requests to an /api/ path
+// of the instance itself are counted.
 type requestCounter struct {
 	next    http.RoundTripper
+	host    string
 	rest    atomic.Int64
 	graphQL atomic.Int64
 }
@@ -32,15 +36,18 @@ func (g *GitlabInstance) countRequests() {
 		next = http.DefaultTransport
 	}
 
-	g.requests = &requestCounter{next: next}
+	g.requests = &requestCounter{next: next, host: g.Gitlab.BaseURL().Host}
 	httpClient.Transport = g.requests
 }
 
 // RoundTrip implements http.RoundTripper.
 func (c *requestCounter) RoundTrip(req *http.Request) (*http.Response, error) {
-	if strings.HasSuffix(req.URL.Path, gitlab.GraphQLAPIEndpoint) {
+	switch {
+	case req.URL.Host != c.host || !strings.Contains(req.URL.Path, "/api/"):
+		// Not an API request: a release asset download or a redirect hop.
+	case strings.HasSuffix(req.URL.Path, gitlab.GraphQLAPIEndpoint):
 		c.graphQL.Add(1)
-	} else {
+	default:
 		c.rest.Add(1)
 	}
 

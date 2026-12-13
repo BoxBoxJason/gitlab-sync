@@ -211,6 +211,22 @@ func releaseAssetBaseFileName(plan *releaseAssetPlan) string {
 	return defaultReleaseAssetFileName
 }
 
+// claimFileName adds to used, and returns, name prefixed with linkID as many
+// times as it takes not to be in used.
+//
+//proof:releases/file-names-are-unique
+func claimFileName(used map[string]struct{}, name string, linkID int64) string {
+	for {
+		if _, taken := used[name]; !taken {
+			used[name] = struct{}{}
+
+			return name
+		}
+
+		name = fmt.Sprintf("%d-%s", linkID, name)
+	}
+}
+
 // planReleaseAssets classifies every link of a source release.
 // sourceRoot is the web root of the source instance (see instanceRootURL). A link
 // to the instance that is not a file of sourceProject (see pathInProject) is
@@ -256,12 +272,7 @@ func planReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, relea
 			continue
 		}
 
-		fileName := releaseAssetBaseFileName(plan)
-		if _, used := usedFileNames[fileName]; used {
-			fileName = fmt.Sprintf("%d-%s", link.ID, fileName)
-		}
-
-		usedFileNames[fileName] = struct{}{}
+		fileName := claimFileName(usedFileNames, releaseAssetBaseFileName(plan), link.ID)
 
 		plan.Kind = releaseAssetInstanceFile
 		plan.Package = genericPackageFile{

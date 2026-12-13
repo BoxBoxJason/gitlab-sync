@@ -5,3 +5,4 @@ versions-are-distinct	proven	internal/mirroring/release_assets_plan.go	releaseAs
 file-names-are-unique	proven	internal/mirroring/release_assets_plan.go	claimFileName	1b90000efc6e1e43	The files copied for the links of a release have distinct names.
 link-has-a-file	proven	internal/mirroring/release_assets.go	mirrorGenericPackageAsset	d88a07550329ca63	A release link is only created or updated towards a package file the destination holds.
 link-has-a-file	proven	internal/mirroring/release_assets.go	syncGenericPackageFile	86833ed97014b89a	It says a copy exists only when it matched or was just uploaded.
+projects-stay-distinct	proven	internal/mirroring/release_assets_packages.go	destinationPackageFileKey	a153ce77c67b8f4f	Copies of package files of different source projects never share a destination file.

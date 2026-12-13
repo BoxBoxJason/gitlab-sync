@@ -262,3 +262,24 @@ func TestPlanReleaseAssetsFileNamesAreUnique(t *testing.T) {
 		names[plan.Package.FileName] = plan.Link.ID
 	}
 }
+
+func TestPlanReleaseAssetsCopiesPackagesOfTheSourceProjectOnly(t *testing.T) {
+	t.Parallel()
+
+	root := mustParseURL(t, "https://gitlab.example.com/")
+	release := &gitlab.Release{TagName: "v1"}
+	release.Assets.Links = []*gitlab.ReleaseLink{
+		{ID: 1, Name: "a", URL: "https://gitlab.example.com/api/v4/projects/1/packages/generic/tool/1.0/bin"},
+		{ID: 2, Name: "b", URL: "https://gitlab.example.com/api/v4/projects/2/packages/generic/tool/1.0/bin"},
+	}
+
+	plans := planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release)
+
+	if _, copied := destinationPackageFileKey(plans[0]); !copied {
+		t.Error("the file of the source project is not copied")
+	}
+
+	if key, copied := destinationPackageFileKey(plans[1]); copied {
+		t.Errorf("the file of another project is copied to %+v", key)
+	}
+}

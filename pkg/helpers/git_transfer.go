@@ -115,6 +115,25 @@ func refuseEmptyFetch(repo *git.Repository, url string) error {
 	return nil
 }
 
+// refuseEmptiedSource fails when repo, the local copy of the source, holds no
+// branch and no tag, whatever other refs it holds.
+//
+//proof:git/emptied-source-is-never-mirrored
+func refuseEmptiedSource(repo *git.Repository, destinationURL string) error {
+	heldRefs, err := localRefNames(repo)
+	if err != nil {
+		return err
+	}
+
+	for name := range heldRefs {
+		if name.IsBranch() || name.IsTag() {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("refusing to mirror a source without branch or tag to %s: %w", destinationURL, transport.ErrEmptyRemoteRepository)
+}
+
 // pushRequest is a forced push of refSpecs from the bare repository at gitDir
 // to url, with options as push options.
 type pushRequest struct {

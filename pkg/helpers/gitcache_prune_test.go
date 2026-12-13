@@ -71,3 +71,50 @@ func writeCacheEntry(t *testing.T, entryPath string, lastUsed time.Time) {
 		t.Fatalf("failed to age the usage marker of %q: %v", entryPath, err)
 	}
 }
+
+func TestPruneOnlyRemovesCacheEntries(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	checkout := filepath.Join(root, "my-project", ".git")
+	bare := filepath.Join(root, "backup", "project.git")
+	interrupted := filepath.Join(root, "gitlab.example.com", "group", "partial.git")
+
+	for _, dir := range []string{checkout, bare, interrupted} {
+		err := os.MkdirAll(dir, 0o700)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = os.Chtimes(dir, old, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A clone that was killed leaves its lock file behind, and no marker.
+	err := os.WriteFile(interrupted+cacheLockSuffix, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cache, err := NewGitCache(root, 7*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cache.Prune()
+
+	for _, dir := range []string{checkout, bare} {
+		_, err = os.Stat(dir)
+		if err != nil {
+			t.Errorf("Prune removed a directory the cache never created: %v", err)
+		}
+	}
+
+	_, err = os.Stat(interrupted)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an expired entry of the cache was kept: %v", err)
+	}
+}

@@ -231,32 +231,43 @@ func (g *GitlabInstance) IsVersionGreaterThanThreshold() (bool, error) {
 // IsLicensePremium checks if the GitLab instance has a premium license.
 // It retrieves the license information and checks the plan type.
 func (g *GitlabInstance) IsLicensePremium() (bool, error) {
+	status, err := g.licenseStatus()
+
+	return status.premium, err
+}
+
+// licenseState tells what license a GitLab instance has.
+type licenseState struct {
+	// premium is set for an unexpired premium or ultimate license.
+	premium bool
+	// licensed is set for a license of any plan, expired or not.
+	licensed bool
+}
+
+// licenseStatus reads the license of the GitLab instance.
+func (g *GitlabInstance) licenseStatus() (licenseState, error) {
 	license, response, err := g.Gitlab.License.GetLicense()
 
 	// GitLab Community Edition has no license endpoint: it answers 404.
 	if response != nil && response.StatusCode == http.StatusNotFound {
 		zap.L().Warn("GitLab license endpoint not found (Community Edition); treating this instance as non-premium", zap.String(RoleKey, g.Role))
 
-		return false, nil
+		return licenseState{}, nil
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("failed to get GitLab license: %w", err)
+		return licenseState{}, fmt.Errorf("failed to get GitLab license: %w", err)
 	}
 
 	if license == nil {
 		zap.L().Warn("GitLab license endpoint returned null; treating this instance as non-premium", zap.String(RoleKey, g.Role))
 
-		return false, nil
+		return licenseState{}, nil
 	}
 
 	zap.L().Info("GitLab Instance license", zap.String(RoleKey, g.Role), zap.String("plan", license.Plan))
 
-	if license.Plan != UltimatePlan && license.Plan != PremiumPlan || license.Expired {
-		return false, nil
-	}
-
-	return true, nil
+	return licenseState{premium: (license.Plan == UltimatePlan || license.Plan == PremiumPlan) && !license.Expired, licensed: true}, nil
 }
 
 // identify records the ID of the user the token belongs to. It is the first

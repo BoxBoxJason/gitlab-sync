@@ -108,6 +108,10 @@ func TestIsPullMirrorAvailable(t *testing.T) {
 			if pullMirrorAvailable != tt.expectedResult {
 				t.Errorf("CheckDestinationInstance() = %v, expectedResult %v", pullMirrorAvailable, tt.expectedResult)
 			}
+			// Whatever its plan, a licensed destination may hold pull mirrors to read.
+			if !tt.expectedError && !gitlabInstance.discovery.pullMirrorDetails {
+				t.Error("the pull mirror settings of a licensed destination are not read")
+			}
 		})
 	}
 }

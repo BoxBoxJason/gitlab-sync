@@ -177,3 +177,15 @@ func (gr *graphQLGroup) restGroup() (*gitlab.Group, error) {
 		WebURL:      gr.WebURL,
 	}, nil
 }
+
+// addConverted converts a GraphQL object to its REST representation and adds it.
+func addConverted[G, R any](add func(R), object *G, convert func(*G) (R, error)) error {
+	converted, err := convert(object)
+	if err != nil {
+		return err
+	}
+
+	add(converted)
+
+	return nil
+}

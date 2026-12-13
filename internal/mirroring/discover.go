@@ -112,8 +112,8 @@ func (d *discovery) addProject(project *gitlab.Project) {
 // what its mapping is about.
 //
 // Like the REST listings, it leaves out the archived projects and the ones
-// scheduled for deletion. A mapped group nested in another mapped group is
-// found through its ancestor.
+// scheduled for deletion (but see discoverProjects). A mapped group nested in
+// another mapped group is found through its ancestor.
 func (g *GitlabInstance) discover(projectFilters, groupFilters map[string]struct{}) (*discovery, error) {
 	found := &discovery{groups: make(map[string]*gitlab.Group), projects: make(map[string]*gitlab.Project)}
 
@@ -205,7 +205,12 @@ func (g *GitlabInstance) discoverGroup(fullPath string, found *discovery) error 
 		}
 
 		if data.Group == nil || data.Pages == nil {
-			return nil
+			if first {
+				return nil
+			}
+
+			// Gone between two pages (deleted, moved, ...): what was read is partial.
+			return fmt.Errorf("%w: group %s could no longer be read while its pages were", errGraphQL, fullPath)
 		}
 
 		if first {
@@ -255,10 +260,9 @@ func addGroupPage(data groupDiscoveryData, found *discovery, variables map[strin
 	return morePages, nil
 }
 
-// projectsDiscoveryQuery reads projects by full path, leaving out the archived
-// ones and the ones scheduled for deletion, as the REST listing does.
-const projectsDiscoveryQuery = `query($fullPaths: [String!]) {
-  projects(fullPaths: $fullPaths, first: 50, archived: EXCLUDE, notAimedForDeletion: true) {
+// projectsDiscoveryQuery reads projects by full path (see discoverProjects).
+const projectsDiscoveryQuery = `query($fullPaths: [String!], $archived: ProjectArchived, $notAimedForDeletion: Boolean) {
+  projects(fullPaths: $fullPaths, first: 50, archived: $archived, notAimedForDeletion: $notAimedForDeletion) {
     nodes { ...projectFields }
   }
 }
@@ -269,9 +273,16 @@ type projectsDiscoveryData struct {
 }
 
 // discoverProjects reads the projects at fullPaths (at most graphQLPathsPerQuery)
-// into found. The projects that do not exist are left out.
+// into found. The projects that do not exist are left out. So are the archived
+// ones and the ones scheduled for deletion, as the REST listing of a small
+// instance leaves them out; a big instance reads them, as GetProject does.
 func (g *GitlabInstance) discoverProjects(fullPaths []string, found *discovery) error {
-	data, err := graphQLQuery[projectsDiscoveryData](g, projectsDiscoveryQuery, map[string]any{"fullPaths": fullPaths})
+	variables := map[string]any{"fullPaths": fullPaths, "archived": "EXCLUDE", "notAimedForDeletion": true}
+	if g.IsBig() {
+		variables["archived"], variables["notAimedForDeletion"] = "INCLUDE", false
+	}
+
+	data, err := graphQLQuery[projectsDiscoveryData](g, projectsDiscoveryQuery, variables)
 	if err != nil {
 		return fmt.Errorf("failed to read projects %s: %w", strings.Join(fullPaths, ", "), err)
 	}
@@ -282,18 +293,6 @@ func (g *GitlabInstance) discoverProjects(fullPaths []string, found *discovery) 
 			return err
 		}
 	}
-
-	return nil
-}
-
-// addConverted converts a GraphQL object to its REST representation and adds it.
-func addConverted[G, R any](add func(R), object *G, convert func(*G) (R, error)) error {
-	converted, err := convert(object)
-	if err != nil {
-		return err
-	}
-
-	add(converted)
 
 	return nil
 }

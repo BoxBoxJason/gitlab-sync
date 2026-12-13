@@ -119,7 +119,7 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 		Name:        &sourceProject.Name,
 		Path:        &sourceProject.Path,
 		Description: &sourceProject.Description,
-		Visibility:  new(gitlab.VisibilityValue(helpers.Deref(copyOptions.Visibility, string(gitlab.PublicVisibility)))),
+		Visibility:  new(copyOptions.VisibilityFor(sourceProject.Visibility)),
 	}
 
 	// An empty source repository has no default branch to start from.

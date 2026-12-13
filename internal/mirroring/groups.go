@@ -118,10 +118,7 @@ func (g *GitlabInstance) CreateGroup(destinationGroupPath string, sourceGitlab *
 func (g *GitlabInstance) CreateGroupFromSource(sourceGroup *gitlab.Group, copyOptions *mirrorcfg.MirroringOptions) (*gitlab.Group, error) {
 	// The mapped visibility applies from the creation on: GitLab refuses a subgroup
 	// more visible than its parent.
-	visibility := sourceGroup.Visibility
-	if copyOptions.Visibility != nil {
-		visibility = mirrorcfg.ConvertVisibility(copyOptions.Visibility)
-	}
+	visibility := copyOptions.VisibilityFor(sourceGroup.Visibility)
 
 	groupCreationArgs := &gitlab.CreateGroupOptions{
 		Name:          &sourceGroup.Name,

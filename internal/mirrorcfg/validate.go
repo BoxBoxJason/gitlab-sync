@@ -9,8 +9,6 @@ import (
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
-
-	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
 // OpenMirrorMapping opens the JSON file that contains the mapping
@@ -152,14 +150,16 @@ func checkEntries(entries map[string]*MirroringOptions, entityType string) int {
 		// Check the source / destination paths
 		problems += checkCopyPaths(source, options.DestinationPath, entityType)
 
-		// Check the visibility
-		options.Visibility = new(strings.TrimSpace(helpers.Deref(options.Visibility, string(gitlab.PublicVisibility))))
-		if options.Visibility != nil && !checkVisibility(*options.Visibility) {
+		// Check the visibility. An unset one is left unset (see VisibilityFor).
+		if options.Visibility == nil {
+			continue
+		}
+
+		options.Visibility = new(strings.TrimSpace(*options.Visibility))
+		if !checkVisibility(*options.Visibility) {
 			reportMappingProblem("invalid " + entityType + " visibility: " + *options.Visibility)
 
 			problems++
-
-			options.Visibility = new(string(gitlab.PublicVisibility))
 		}
 	}
 

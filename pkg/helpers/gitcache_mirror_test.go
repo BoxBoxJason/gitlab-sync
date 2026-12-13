@@ -138,8 +138,8 @@ func TestGitCacheMirrorRepoRebuildsBrokenEntry(t *testing.T) {
 }
 
 // TestGitCacheMirrorRepoTakesSlotAfterLock checks that a mirroring waiting for
-// the cache entry lock holds no transfer slot: the slot is only taken once the
-// mirroring holds the lock, and released when the mirroring is over.
+// the cache entry lock holds no slot: the probe and transfer slots are only taken
+// once the mirroring holds the lock, and released when their work is over.
 func TestGitCacheMirrorRepoTakesSlotAfterLock(t *testing.T) {
 	t.Parallel()
 
@@ -163,27 +163,38 @@ func TestGitCacheMirrorRepoTakesSlotAfterLock(t *testing.T) {
 		t.Fatalf("repoPath failed: %v", err)
 	}
 
-	acquired, released := false, false
-
-	// Nothing else locks the entry, so it is only locked when the slot is taken
+	// Nothing else locks the entry, so it is only locked when a slot is taken
 	// if the mirroring took the lock first.
-	acquireSlot := func() func() {
-		acquired = true
+	slot := func(name string, acquired, released *bool) func() func() {
+		return func() func() {
+			*acquired = true
 
-		if releaseLock, locked := cache.tryLock(entryPath); locked {
-			releaseLock()
-			t.Error("the slot was taken before the cache entry was locked")
+			if releaseLock, locked := cache.tryLock(entryPath); locked {
+				releaseLock()
+				t.Errorf("the %s slot was taken before the cache entry was locked", name)
+			}
+
+			return func() { *released = true }
 		}
-
-		return func() { released = true }
 	}
 
-	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, acquireSlot); err != nil {
+	var probeAcquired, probeReleased, transferAcquired, transferReleased bool
+
+	slots := &MirrorSlots{
+		Probe:    slot("probe", &probeAcquired, &probeReleased),
+		Transfer: slot("transfer", &transferAcquired, &transferReleased),
+	}
+
+	if err = MirrorRepo(cache, sourceURL, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, slots); err != nil {
 		t.Fatalf("MirrorRepo failed: %v", err)
 	}
 
-	if !acquired || !released {
-		t.Errorf("slot acquired = %t, released = %t; want both", acquired, released)
+	if !probeAcquired || !probeReleased {
+		t.Errorf("probe slot acquired = %t, released = %t; want both", probeAcquired, probeReleased)
+	}
+
+	if !transferAcquired || !transferReleased {
+		t.Errorf("transfer slot acquired = %t, released = %t; want both", transferAcquired, transferReleased)
 	}
 }
 

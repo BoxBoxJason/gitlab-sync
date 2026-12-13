@@ -36,8 +36,9 @@ type GitlabInstance struct {
 	// assetTransfers bounds how many release asset files are transferred at once
 	// (see acquireAssetTransfer). A nil channel means no bound.
 	assetTransfers chan struct{}
-	// gitSlots bounds how many repositories are cloned and pushed at once. A nil channel means no bound.
-	gitSlots chan struct{}
+	// gitSlots bounds the repositories cloned and pushed at once, probeSlots (the API
+	// slots, see limitConcurrency) their ref comparisons. A nil channel means no bound.
+	gitSlots, probeSlots chan struct{}
 	// requests counts the API requests sent, for the run summary. Nil when not counted.
 	requests     *requestCounter
 	Projects     map[string]*gitlab.Project

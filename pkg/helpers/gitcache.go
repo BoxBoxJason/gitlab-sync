@@ -120,9 +120,9 @@ func (c *GitCache) Prune() {
 }
 
 // mirrorRepo refreshes the cached bare mirror of sourceURL, then force-pushes it
-// to destinationURL. The transfer slot of acquireSlot is only taken once the
-// entry is locked (see MirrorRepo).
-func (c *GitCache) mirrorRepo(sourceURL, destinationURL string, pullAuth, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions, acquireSlot func() (release func())) error {
+// to destinationURL, unless the destination is already up to date. The slots are
+// only taken once the entry is locked (see MirrorRepo).
+func (c *GitCache) mirrorRepo(sourceURL, destinationURL string, pullAuth, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions, slots *MirrorSlots) error {
 	repoPath, err := c.repoPath(sourceURL)
 	if err != nil {
 		return err
@@ -135,10 +135,19 @@ func (c *GitCache) mirrorRepo(sourceURL, destinationURL string, pullAuth, pushAu
 
 	defer release()
 
-	releaseSlot := holdSlot(acquireSlot)
+	probe := probeRefs(sourceURL, destinationURL, pullAuth, pushAuth, pushOptions, slots)
+	if probe.upToDate {
+		// The entry was not needed, but it is still in use: keep it from expiring.
+		touchExistingEntry(repoPath)
+		reportUpToDate(destinationURL)
+
+		return nil
+	}
+
+	releaseSlot := slots.holdTransfer()
 	defer releaseSlot()
 
-	repo, err := syncCachedRepo(repoPath, sourceURL, pullAuth)
+	repo, err := syncCachedRepo(repoPath, sourceURL, pullAuth, probe.source)
 	if err != nil {
 		return err
 	}

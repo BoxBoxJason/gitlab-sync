@@ -15,6 +15,7 @@ type hookRecorder struct {
 	severities []Severity
 	pushes     []error
 	lookups    []CacheResult
+	upToDate   int
 	mu         sync.Mutex
 }
 
@@ -41,6 +42,12 @@ func (r *hookRecorder) install(t *testing.T) {
 			defer r.mu.Unlock()
 
 			r.lookups = append(r.lookups, result)
+		},
+		OnRepoUpToDate: func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+
+			r.upToDate++
 		},
 	})
 	t.Cleanup(func() { SetHooks(Hooks{}) })
@@ -71,10 +78,12 @@ func TestHooksAreOptional(t *testing.T) { //nolint:paralleltest // installs the 
 	Report(errors.New("no hook"))
 	notifyGitPush(time.Second, nil)
 	notifyCacheLookup(CacheHit)
+	notifyRepoUpToDate()
 }
 
-// TestGitHooks runs a cached mirroring twice: the first run misses the cache,
-// the second one hits it, and both push once.
+// TestGitHooks runs a cached mirroring three times: the first run misses the
+// cache, the second one (after a new tag on the source) hits it, and both push
+// once; the third one finds the destination up to date and transfers nothing.
 func TestGitHooks(t *testing.T) { //nolint:paralleltest // installs the process-wide hooks
 	var recorder hookRecorder
 
@@ -95,22 +104,47 @@ func TestGitHooks(t *testing.T) { //nolint:paralleltest // installs the process-
 		t.Fatalf("NewGitCache failed: %v", err)
 	}
 
-	for run := range 2 {
+	mirror := func(run int) {
 		err = MirrorRepo(cache, fileScheme+sourceDir, fileScheme+destinationDir, nil, nil, MirrorPushOptions{}, nil)
 		if err != nil {
-			t.Fatalf("MirrorRepo run %d failed: %v", run+1, err)
+			t.Fatalf("MirrorRepo run %d failed: %v", run, err)
 		}
 	}
+
+	mirror(1)
+	tagSourceHead(t, sourceDir, "refs/tags/v2")
+	mirror(2)
+	mirror(3)
 
 	wantLookups := []CacheResult{CacheMiss, CacheHit}
 	if len(recorder.lookups) != len(wantLookups) || recorder.lookups[0] != wantLookups[0] || recorder.lookups[1] != wantLookups[1] {
 		t.Errorf("cache lookups = %v, want %v", recorder.lookups, wantLookups)
 	}
 
-	// The second push has nothing to send: "already up to date" is a success.
 	if len(recorder.pushes) != 2 || recorder.pushes[0] != nil || recorder.pushes[1] != nil {
 		t.Errorf("pushes = %v, want two successful pushes", recorder.pushes)
 	}
+
+	if recorder.upToDate != 1 {
+		t.Errorf("up to date mirrorings = %d, want 1", recorder.upToDate)
+	}
+}
+
+// tagSourceHead points a new ref of the repository at sourceDir at its HEAD commit.
+func tagSourceHead(t *testing.T, sourceDir, name string) {
+	t.Helper()
+
+	sourceRepo, err := git.PlainOpen(sourceDir)
+	if err != nil {
+		t.Fatalf("failed to open the source repository: %v", err)
+	}
+
+	head, err := sourceRepo.Head()
+	if err != nil {
+		t.Fatalf("failed to read the source HEAD: %v", err)
+	}
+
+	setRef(t, sourceRepo, name, head.Hash())
 }
 
 func TestCacheMissOrInvalid(t *testing.T) {

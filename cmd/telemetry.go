@@ -49,6 +49,7 @@ func telemetryHooks() helpers.Hooks {
 		OnCacheLookup: func(result helpers.CacheResult) {
 			telemetry.RecordGitCache(string(result))
 		},
+		OnRepoUpToDate: telemetry.RecordGitUpToDate,
 	}
 }
 

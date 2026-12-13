@@ -168,15 +168,26 @@ func httpBackend(ctx context.Context) (string, error) {
 
 // git runs the native git client in dir.
 func git(ctx context.Context, dir string, args ...string) error {
+	_, err := gitOutput(ctx, dir, args...)
+
+	return err
+}
+
+// gitOutput runs the native git client in dir and returns its standard output.
+func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, "git", args...)
 	command.Dir = dir
 
-	out, err := command.CombinedOutput()
+	var stderr strings.Builder
+
+	command.Stderr = &stderr
+
+	out, err := command.Output()
 	if err != nil {
-		return fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, out)
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, stderr.String())
 	}
 
-	return nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // repository is a bare repository the server serves.

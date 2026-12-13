@@ -102,7 +102,10 @@ func TestGitCacheMirrorRepoKeepStaleRefs(t *testing.T) {
 		t.Fatalf("first MirrorRepo failed: %v", err)
 	}
 
+	// A new tag makes the second run transfer: without it the destination holds
+	// every source ref, and the run has nothing to do.
 	removeRef(t, sourceRepo, "refs/heads/feature")
+	setRef(t, sourceRepo, "refs/tags/v2", head.Hash())
 
 	if err = MirrorRepo(cache, sourceURL, destinationURL, nil, nil, keep, nil); err != nil {
 		t.Fatalf("second MirrorRepo failed: %v", err)

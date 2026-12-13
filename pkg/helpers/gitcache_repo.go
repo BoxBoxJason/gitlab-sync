@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"go.uber.org/zap"
 )
@@ -21,12 +22,15 @@ import (
 // packfile, a source whose history was rewritten past what a fetch can
 // reconcile - is discarded and cloned again rather than failing the sync: the
 // cache is an optimisation, never a source of truth.
-func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) (*git.Repository, error) {
+//
+// sourceRefs, the refs the source advertises when they were listed, limits what
+// is downloaded (see fetchRefSpecs).
+func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod, sourceRefs []*plumbing.Reference) (*git.Repository, error) {
 	repo := openCachedRepo(repoPath, sourceURL)
 	if repo == nil {
 		notifyCacheLookup(cacheMissOrInvalid(repoPath))
 	} else {
-		err := fetchMirror(repo, sourceURL, pullAuth)
+		err := fetchMirror(repo, sourceURL, pullAuth, sourceRefs)
 		if err == nil {
 			notifyCacheLookup(CacheHit)
 
@@ -44,7 +48,7 @@ func syncCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) (
 		return nil, fmt.Errorf("failed to discard the unusable cache entry %q: %w", repoPath, err)
 	}
 
-	return cloneCachedRepo(repoPath, sourceURL, pullAuth)
+	return cloneCachedRepo(repoPath, sourceURL, pullAuth, sourceRefs)
 }
 
 // cacheMissOrInvalid tells, for a cache entry that could not be opened, whether
@@ -120,13 +124,17 @@ func alignOriginRemote(repo *git.Repository, sourceURL string) error {
 // exactly: branches and tags deleted upstream disappear here too, new ones are
 // downloaded, and a rewritten history replaces the one held locally. Without the
 // prune, a cached entry would slowly become the union of every run.
-func fetchMirror(repo *git.Repository, sourceURL string, pullAuth transport.AuthMethod) error {
+//
+// Only the namespaces a push carries are fetched when the source refs were listed
+// (see fetchRefSpecs); the local refs outside them are then dropped (see
+// dropUnfetchedRefs), so the entry holds exactly what the next push carries.
+func fetchMirror(repo *git.Repository, sourceURL string, pullAuth transport.AuthMethod, sourceRefs []*plumbing.Reference) error {
 	zap.L().Debug("Refreshing the cached source repository", zap.String("sourceURL", sourceURL))
 
 	fetchOpts := &git.FetchOptions{
 		RemoteName: git.DefaultRemoteName,
 		RemoteURL:  sourceURL,
-		RefSpecs:   []config.RefSpec{config.RefSpec(mirrorFetchRefSpec)},
+		RefSpecs:   fetchRefSpecs(sourceRefs),
 		Force:      true,
 		Prune:      true,
 		// Every tag is already covered by the mirror refspec; following tags on
@@ -143,14 +151,14 @@ func fetchMirror(repo *git.Repository, sourceURL string, pullAuth transport.Auth
 		return fmt.Errorf("failed to fetch %s: %w", sourceURL, err)
 	}
 
-	return nil
+	return dropUnfetchedRefs(repo, sourceRefs)
 }
 
 // cloneCachedRepo populates a fresh cache entry at repoPath.
 //
 // A clone that fails halfway is removed: leaving it behind would hand the next
 // run a repository that opens but holds an incomplete history.
-func cloneCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) (*git.Repository, error) {
+func cloneCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod, sourceRefs []*plumbing.Reference) (*git.Repository, error) {
 	zap.L().Debug("Cloning the source repository into the cache", zap.String("sourceURL", sourceURL), zap.String("path", repoPath))
 
 	parent := filepath.Dir(repoPath)
@@ -160,7 +168,7 @@ func cloneCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) 
 		return nil, fmt.Errorf("failed to create the cache directory %q: %w", parent, err)
 	}
 
-	repo, err := cloneBareMirror(repoPath, sourceURL, pullAuth)
+	repo, err := cloneBareMirror(repoPath, sourceURL, pullAuth, fetchRefSpecs(sourceRefs))
 	if err != nil {
 		removeErr := os.RemoveAll(repoPath)
 		if removeErr != nil {
@@ -171,6 +179,16 @@ func cloneCachedRepo(repoPath, sourceURL string, pullAuth transport.AuthMethod) 
 	}
 
 	return repo, nil
+}
+
+// touchExistingEntry records that an entry is still in use when the destination
+// was up to date and the entry was not synced. Nothing is created when the cache
+// holds no entry at that path.
+func touchExistingEntry(repoPath string) {
+	_, err := os.Stat(repoPath)
+	if err == nil {
+		touchLastUsed(repoPath)
+	}
 }
 
 // touchLastUsed records that the entry was synced now, which is what the pruner

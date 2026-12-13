@@ -101,6 +101,14 @@ func (g *GitlabInstance) limitConcurrency(opts *GitlabInstanceOpts, onSlotWait f
 
 		httpClient := g.Gitlab.HTTPClient()
 		httpClient.Transport = newLimitedTransport(httpClient.Transport, slots, onSlotWait)
+
+		// Listing the refs of a repository costs about what an API request does, so
+		// the listings that tell whether a repository needs a transfer draw from the
+		// API slots themselves rather than from the much narrower git bound: one
+		// --api-concurrency bound covers both, instead of doubling the requests in
+		// flight against the instance. A listing holds no API slot while it waits
+		// for one, so sharing the channel cannot deadlock.
+		g.probeSlots = slots
 	}
 
 	if opts.GitConcurrency > 0 {
@@ -163,4 +171,16 @@ func (g *GitlabInstance) acquireGitSlot() func() {
 	g.gitSlots <- struct{}{}
 
 	return func() { <-g.gitSlots }
+}
+
+// acquireProbeSlot waits for a free ref listing slot (see limitConcurrency) and
+// returns the function releasing it. Without a bound it returns immediately.
+func (g *GitlabInstance) acquireProbeSlot() func() {
+	if g.probeSlots == nil {
+		return func() {}
+	}
+
+	g.probeSlots <- struct{}{}
+
+	return func() { <-g.probeSlots }
 }

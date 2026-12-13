@@ -28,6 +28,13 @@ func TestEntitiesInSync(t *testing.T) {
 		t.Error("issues held by the destination are not in sync")
 	}
 
+	source.discovery.entityKeys.setStates(map[issueState][]string{{"team/app", true}: {"a"}})
+	destination.discovery.entityKeys.setStates(map[issueState][]string{{"copy/app", false}: {"a"}})
+
+	if entitiesInSync(telemetry.EntityIssue, source, destination, sourceProject, destinationProject) {
+		t.Error("a closed issue whose copy is open is in sync")
+	}
+
 	if entitiesInSync(telemetry.EntityRelease, source, destination, sourceProject, destinationProject) {
 		t.Error("releases whose destination keys are unknown are in sync")
 	}

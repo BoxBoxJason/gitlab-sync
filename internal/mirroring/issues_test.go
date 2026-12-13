@@ -128,3 +128,64 @@ func TestMirrorIssues(t *testing.T) { //nolint:paralleltest // asserts on the pr
 		}
 	})
 }
+
+func TestIssuesToClose(t *testing.T) {
+	t.Parallel()
+
+	issue := func(title, description, state string) *gitlab.Issue {
+		return &gitlab.Issue{Title: title, Description: description, State: state}
+	}
+	source := []*gitlab.Issue{
+		issue("done", "d", "closed"),
+		issue("twin", "d", "closed"),
+		issue("twin", "d", "opened"),
+		issue("edited", "d", "closed"),
+		nil,
+	}
+	destination := []*gitlab.Issue{
+		issue("done", "d", "opened"),
+		issue("done", "d", "closed"),
+		issue("twin", "d", "opened"),
+		issue("edited", "other", "opened"),
+		nil,
+	}
+
+	toClose := issuesToClose(source, destination)
+	if len(toClose) != 1 || toClose[0] != destination[0] {
+		t.Errorf("issues to close = %+v, want the open copy of \"done\"", toClose)
+	}
+}
+
+func TestAClosedIssueLeftOpenIsClosedOnTheNextRun(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
+	helpers.ResetReported()
+	t.Cleanup(helpers.ResetReported)
+
+	destinationMux, destination := setupEmptyTestServer(t, RoleDestination)
+	closes := 0
+
+	destinationMux.HandleFunc("GET /api/v4/projects/{id}/issues", func(w http.ResponseWriter, r *http.Request) {
+		if requireGet(w, r) {
+			writeBody(w, `[{"id": 1, "iid": 1, "title": "bug", "state": "opened"}]`)
+		}
+	})
+	destinationMux.HandleFunc("PUT /api/v4/projects/{id}/issues/{iid}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			closes++
+
+			writeBody(w, `{"id": 1, "iid": 1, "state": "closed"}`)
+		}
+	})
+
+	sourceMux, source := setupEmptyTestServer(t, RoleSource)
+	sourceMux.HandleFunc("GET /api/v4/projects/{id}/issues", func(w http.ResponseWriter, r *http.Request) {
+		if requireGet(w, r) {
+			writeBody(w, `[{"id": 9, "iid": 9, "title": "bug", "state": "closed"}]`)
+		}
+	})
+
+	destination.MirrorIssues(source, testProject, testProject2)
+
+	if closes != 1 {
+		t.Errorf("closed %d time(s), want 1", closes)
+	}
+}

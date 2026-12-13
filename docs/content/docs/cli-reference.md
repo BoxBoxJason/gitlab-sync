@@ -36,6 +36,7 @@ Flags:
       --git-concurrency int                         Maximum number of git clones and pushes running at once (freemium mirroring only, 0 or less: unbounded) (default 4)
       --git-engine string                           What clones, fetches and pushes the repositories: native (the git executable, 2.32 or later), go-git (embedded, slower on big repositories) or auto (native when available) (default "auto")
   -h, --help[=true|false]                           help for gitlab-sync
+      --import-new-repositories[=true|false]        Have the destination import the repository of each project it creates straight from the source, instead of copying it through gitlab-sync (freemium mirroring only; the source token is stored on the destination while the import runs)
       --log-file string                             Path to the log file
       --mirror-mapping string                       Path to the mirror mapping file
   -n, --no-prompt[=true|false]                      Disable prompting for missing values

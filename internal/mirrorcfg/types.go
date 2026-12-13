@@ -31,6 +31,7 @@ const (
 // - cache_max_age: how long an unused cached repository is kept
 // - user_agent: the User-Agent sent with every GitLab API and git request
 // - git_engine: what transfers the repositories (auto, native or go-git)
+// - import_new_repositories: whether the destination imports the repositories of the projects it creates
 // - exit_success_on_non_blocking: whether a run that only hit non-blocking errors exits 0.
 type ParserArgs struct {
 	MirrorMapping            *MirrorMapping
@@ -53,6 +54,7 @@ type ParserArgs struct {
 	DryRun                   bool
 	SourceGitlabIsBig        bool
 	ExitSuccessOnNonBlocking bool
+	ImportNewRepositories    bool
 }
 
 // MirroringOptions defines how a project or group should be mirrored

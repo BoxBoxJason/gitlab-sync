@@ -69,6 +69,30 @@ func (s *steps) releaseLinkToUpload(name, tag, link, file string) error {
 	return s.addReleaseLink(name, tag, &gitlab.CreateReleaseLinkOptions{Name: &link, URL: &target})
 }
 
+// releaseLinkToUploadAtInstance links a release to an uploaded file through the
+// URL the instance builds its own URLs on, rather than the URL the binary is given.
+func (s *steps) releaseLinkToUploadAtInstance(name, tag, link, file string) error {
+	uploaded, ok := s.w.uploads[file]
+	if !ok {
+		return fmt.Errorf("no file %q was uploaded", file)
+	}
+
+	target, err := url.Parse(uploaded)
+	if err != nil {
+		return fmt.Errorf("parse the URL of %s: %w", file, err)
+	}
+
+	instance, err := url.Parse(s.w.env.url)
+	if err != nil {
+		return fmt.Errorf("parse the instance URL: %w", err)
+	}
+
+	target.Scheme, target.Host = instance.Scheme, instance.Host
+	linkURL := target.String()
+
+	return s.addReleaseLink(name, tag, &gitlab.CreateReleaseLinkOptions{Name: &link, URL: &linkURL})
+}
+
 // renameProject changes the path and name of a source project to the last element
 // of newName, which keeps the same namespace. GitLab redirects the former path.
 func (s *steps) renameProject(name, newName string) error {

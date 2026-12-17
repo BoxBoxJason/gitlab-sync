@@ -49,6 +49,7 @@ func (s *steps) registerGivenSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" has the link "([^"]*)" to "([^"]*)"$`, s.releaseLink)
 	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" has the link "([^"]*)" to the package file "([^"]+)" at "([^"]+)"$`, s.releaseLinkToPackage)
 	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" has the link "([^"]*)" to the uploaded file "([^"]+)"$`, s.releaseLinkToUpload)
+	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" has the link "([^"]*)" to the uploaded file "([^"]+)" through the instance URL$`, s.releaseLinkToUploadAtInstance)
 	scenario.Step(`^the source project "([^"]+)" has the uploaded file "([^"]+)" with the content "([^"]*)"$`, s.uploadedFile)
 	scenario.Step(`^the source project "([^"]+)" has the generic package file "([^"]+)" with the content "([^"]*)"$`, s.packageFile)
 	scenario.Step(`^the source (group|project) "([^"]+)" has an avatar$`, s.avatar)

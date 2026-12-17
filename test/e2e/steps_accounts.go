@@ -29,6 +29,7 @@ func (s *steps) registerAccountSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the destination accepts repository imports from its local network$`, s.acceptLocalImports)
 	scenario.Step(`^the destination project "([^"]+)" has a protected default branch$`, s.protectedDefaultBranch)
 	scenario.Step(`^the `+role+` cannot be reached$`, s.unreachable)
+	scenario.Step(`^the `+role+` is reached on another host name than its own URLs$`, s.alias)
 	scenario.Step(`^the `+role+` answers (\d+)(?: (\d+) times?)? on `+method+` (\S+)$`, s.fault)
 }
 

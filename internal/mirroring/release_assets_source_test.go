@@ -142,3 +142,104 @@ func TestReleaseLinksThroughAFormerPathAreCopied(t *testing.T) { //nolint:parall
 		t.Errorf("link to another project = %v, want the source URL unchanged", link)
 	}
 }
+
+func TestProjectWebRoot(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		"https://gitlab.example.com/Group/App":   "https://gitlab.example.com/",
+		"https://example.com/gitlab/group/app/":  "https://example.com/gitlab/",
+		"https://gitlab.example.com/group/other": "",
+		"https://gitlab.example.com/app":         "",
+		"":                                       "",
+	}
+
+	for webURL, want := range tests {
+		got := ""
+		if root := projectWebRoot(&gitlab.Project{PathWithNamespace: "group/app", WebURL: webURL}); root != nil {
+			got = root.String()
+		}
+
+		if got != want {
+			t.Errorf("projectWebRoot(%q) = %q, want %q", webURL, got, want)
+		}
+	}
+}
+
+func TestProjectFileThroughTheExternalURL(t *testing.T) {
+	t.Parallel()
+
+	project := &gitlab.Project{ID: 7, PathWithNamespace: "group/app", WebURL: "https://gitlab.example.com/group/app"}
+	source := newReleaseAssetSource(mustParseURL(t, "https://ingress.example.com/gitlab/"), project)
+
+	tests := map[string]string{
+		"https://gitlab.example.com/group/app/-/jobs/1/artifacts/raw/a.txt?inline=false": "https://ingress.example.com/gitlab/group/app/-/jobs/1/artifacts/raw/a.txt?inline=false",
+		"https://ingress.example.com/gitlab/group/app/-/jobs/1/artifacts/raw/a.txt":      "https://ingress.example.com/gitlab/group/app/-/jobs/1/artifacts/raw/a.txt",
+		"https://gitlab.example.com/api/v4/projects/group%2Fapp/packages/generic/a/1/f":  "https://ingress.example.com/gitlab/api/v4/projects/group%2Fapp/packages/generic/a/1/f",
+		"https://gitlab.example.com/group/other/-/jobs/1/artifacts/raw/a.txt":            "",
+		"https://elsewhere.example.com/group/app/-/jobs/1/artifacts/raw/a.txt":           "",
+	}
+
+	for link, want := range tests {
+		got := ""
+		if fileURL, _, ok := source.projectFile(mustParseURL(t, link)); ok {
+			got = fileURL.String()
+		}
+
+		if got != want {
+			t.Errorf("projectFile(%q) = %q, want %q", link, got, want)
+		}
+	}
+}
+
+func TestProjectFileThroughTheExternalURLOnTheSameHost(t *testing.T) {
+	t.Parallel()
+
+	project := &gitlab.Project{ID: 7, PathWithNamespace: "group/app", WebURL: "https://gitlab.example.com/gitlab/group/app"}
+	source := newReleaseAssetSource(mustParseURL(t, "https://gitlab.example.com/"), project)
+
+	fileURL, _, ok := source.projectFile(mustParseURL(t, "https://gitlab.example.com/gitlab/group/app/-/jobs/1/artifacts/raw/a.txt"))
+	if want := "https://gitlab.example.com/group/app/-/jobs/1/artifacts/raw/a.txt"; !ok || fileURL.String() != want {
+		t.Errorf("projectFile() = (%v, %v), want %s", fileURL, ok, want)
+	}
+}
+
+func TestReleaseLinksThroughTheExternalURLAreCopied(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
+	helpers.ResetReported()
+	t.Cleanup(helpers.ResetReported)
+
+	s := newReleaseAssetsTestServers(t)
+	s.serveSourceFiles()
+
+	externalRoot := "https://gitlab.external.invalid/"
+	sourceProject := *testProject
+	sourceProject.WebURL = externalRoot + testProject.PathWithNamespace
+
+	release := &gitlab.Release{TagName: "v1.0.0"}
+	release.Assets.Links = []*gitlab.ReleaseLink{
+		{ID: 1, Name: "app-linux", URL: fmt.Sprintf("%sapi/v4/projects/%d/packages/generic/app/1.0.0/app-linux.tar.gz", externalRoot, testProject.ID)},
+		{ID: 2, Name: "report", URL: externalRoot + "test/group/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false"},
+	}
+
+	s.destination.MirrorReleaseAssets(s.source, &sourceProject, testProject2, release, nil, nil)
+
+	if got := helpers.ExitCode(); got != 0 {
+		t.Fatalf("unexpected error when mirroring the assets: exit code %d", got)
+	}
+
+	wantUploads := map[string]string{
+		"app/1.0.0/app-linux.tar.gz":       "package-content",
+		"release-assets/v1.0.0/report.txt": "report-content",
+	}
+	for file, content := range wantUploads {
+		if s.uploads[file] != content {
+			t.Errorf("upload %s = %q, want %q (uploads: %v)", file, s.uploads[file], content, s.uploads)
+		}
+	}
+
+	for name, link := range s.linksByName() {
+		if strings.HasPrefix(fmt.Sprint(link["url"]), externalRoot) {
+			t.Errorf("link %s still points to the source: %v", name, link["url"])
+		}
+	}
+}

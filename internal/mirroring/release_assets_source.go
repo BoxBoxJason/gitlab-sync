@@ -35,6 +35,9 @@ type releaseAssetSource struct {
 	project *gitlab.Project
 	// root is the web root of the source instance, as configured (see instanceRootURL).
 	root *url.URL
+	// webRoot is the web root the source instance builds its own URLs on (its
+	// external URL), or nil when it is root.
+	webRoot *url.URL
 	// formerPaths are the former full paths of project, lowercased, that the
 	// source instance redirects to it.
 	formerPaths map[string]struct{}
@@ -43,7 +46,58 @@ type releaseAssetSource struct {
 // newReleaseAssetSource returns the locator of the files of project on the
 // instance whose web root is root, without former paths.
 func newReleaseAssetSource(root *url.URL, project *gitlab.Project) *releaseAssetSource {
-	return &releaseAssetSource{project: project, root: root, formerPaths: make(map[string]struct{})}
+	source := &releaseAssetSource{project: project, root: root, formerPaths: make(map[string]struct{})}
+
+	webRoot := projectWebRoot(project)
+	if webRoot != nil && (!strings.EqualFold(webRoot.Host, root.Host) || webRoot.EscapedPath() != root.EscapedPath()) {
+		source.webRoot = webRoot
+	}
+
+	return source
+}
+
+// projectWebRoot returns the web root of the instance in the web URL of project,
+// always ending with a slash, or nil when the web URL does not end with the full
+// path of project.
+func projectWebRoot(project *gitlab.Project) *url.URL {
+	webURL, err := url.Parse(project.WebURL)
+	if err != nil || webURL.Host == "" {
+		return nil
+	}
+
+	webPath := strings.TrimSuffix(webURL.Path, "/")
+	projectPath := "/" + project.PathWithNamespace
+
+	if project.PathWithNamespace == "" || len(webPath) < len(projectPath) || !strings.EqualFold(webPath[len(webPath)-len(projectPath):], projectPath) {
+		return nil
+	}
+
+	return &url.URL{Scheme: webURL.Scheme, Host: webURL.Host, Path: webPath[:len(webPath)-len(projectPath)] + "/"}
+}
+
+// relativePaths returns the escaped paths of link relative to the web roots of
+// the source instance, root and webRoot, that it is below.
+func (s *releaseAssetSource) relativePaths(link *url.URL) []string {
+	var paths []string
+
+	for _, root := range []*url.URL{s.root, s.webRoot} {
+		if root == nil {
+			continue
+		}
+
+		if relativePath, onInstance := instanceRelativePath(root, link); onInstance {
+			paths = append(paths, relativePath)
+		}
+	}
+
+	return paths
+}
+
+// inProject reports whether one of the paths is a file of the project.
+func (s *releaseAssetSource) inProject(paths []string) bool {
+	return slices.ContainsFunc(paths, func(relativePath string) bool {
+		return pathInProject(relativePath, s.project)
+	})
 }
 
 // releaseAssetSource returns the locator of the files of project on this
@@ -62,30 +116,29 @@ func (g *GitlabInstance) releaseAssetSource(project *gitlab.Project, releases []
 	return source
 }
 
-// projectFile returns the URL to download the file link points to, and its
-// escaped path relative to root, when that file belongs to the project. A link
-// through a former path of the project is rewritten to its current path.
+// projectFile returns the URL on root to download the file link points to, and
+// its escaped path relative to root, when that file belongs to the project. A
+// link through a former path of the project is rewritten to its current path.
 func (s *releaseAssetSource) projectFile(link *url.URL) (*url.URL, string, bool) {
-	relativePath, onInstance := instanceRelativePath(s.root, link)
-	if !onInstance {
-		return nil, "", false
-	}
-
-	if !pathInProject(relativePath, s.project) {
-		relativePath = s.currentPath(relativePath)
+	for _, relativePath := range s.relativePaths(link) {
 		if !pathInProject(relativePath, s.project) {
-			return nil, "", false
+			relativePath = s.currentPath(relativePath)
+			if !pathInProject(relativePath, s.project) {
+				continue
+			}
 		}
+
+		fileURL, err := s.root.Parse("./" + relativePath)
+		if err != nil {
+			continue
+		}
+
+		fileURL.RawQuery = link.RawQuery
+
+		return fileURL, relativePath, true
 	}
 
-	fileURL, err := s.root.Parse("./" + relativePath)
-	if err != nil {
-		return nil, "", false
-	}
-
-	fileURL.RawQuery = link.RawQuery
-
-	return fileURL, relativePath, true
+	return nil, "", false
 }
 
 // currentPath rewrites the escaped, instance relative path of a file reached
@@ -135,14 +188,16 @@ func (s *releaseAssetSource) formerPathCandidates(releases []*gitlab.Release) ma
 				continue
 			}
 
-			relativePath, onInstance := instanceRelativePath(s.root, linkURL)
-			if !onInstance || pathInProject(relativePath, s.project) {
+			relativePaths := s.relativePaths(linkURL)
+			if s.inProject(relativePaths) {
 				continue
 			}
 
-			span, ok := projectPathSegments(strings.Split(relativePath, "/"))
-			if ok && !strings.EqualFold(span.fullPath, s.project.PathWithNamespace) {
-				candidates[strings.ToLower(span.fullPath)] = struct{}{}
+			for _, relativePath := range relativePaths {
+				span, ok := projectPathSegments(strings.Split(relativePath, "/"))
+				if ok && !strings.EqualFold(span.fullPath, s.project.PathWithNamespace) {
+					candidates[strings.ToLower(span.fullPath)] = struct{}{}
+				}
 			}
 		}
 	}

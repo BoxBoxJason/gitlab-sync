@@ -51,6 +51,15 @@ Feature: mirror_release_assets
     And the destination project "mirror/app" contains the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
     And the destination project "mirror/app" release "v1" contains the link "tool" to the package file "tool/1.0.0/tool.bin"
 
+  Scenario: a link through the URL the source instance is configured with is copied
+    Given the source is reached on another host name than its own URLs
+    And the source project "team/app" has the uploaded file "note.txt" with the content "release notes"
+    And the source project "team/app" release "v1" has the link "notes" to the uploaded file "note.txt" through the instance URL
+    When I run gitlab-sync
+    Then the exit code is 0
+    And the destination project "mirror/app" contains the generic package file "release-assets/v1/note.txt" with the content "release notes"
+    And the destination project "mirror/app" release "v1" contains the link "notes" to the package file "release-assets/v1/note.txt"
+
   Scenario: a link through the former path of a renamed project is copied
     Given the source project "team/app" has the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
     And the source project "team/app" release "v1" has the link "tool" to the package file "tool/1.0.0/tool.bin" at "/bin/tool"

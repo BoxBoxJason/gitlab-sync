@@ -84,8 +84,8 @@ type world struct {
 	proxies map[string]*proxy
 	// tokens holds, per role, the token replacing the administrator one.
 	tokens map[string]string
-	// unreachable holds, per role, a URL nothing listens on.
-	unreachable map[string]string
+	// urls holds, per role, the URL the binary is given instead of the instance URL.
+	urls map[string]string
 	// uploads holds the URL of the files uploaded to the source, by file name.
 	uploads     map[string]string
 	work        string
@@ -107,16 +107,16 @@ func newWorld(env *environment) (*world, error) {
 	}
 
 	created := &world{
-		env:         env,
-		work:        work,
-		suffix:      strconv.FormatInt(time.Now().UnixNano(), 36),
-		branches:    make(map[string][]string),
-		groups:      make(map[string]int64),
-		environ:     make(map[string]string),
-		proxies:     make(map[string]*proxy),
-		tokens:      make(map[string]string),
-		unreachable: make(map[string]string),
-		uploads:     make(map[string]string),
+		env:      env,
+		work:     work,
+		suffix:   strconv.FormatInt(time.Now().UnixNano(), 36),
+		branches: make(map[string][]string),
+		groups:   make(map[string]int64),
+		environ:  make(map[string]string),
+		proxies:  make(map[string]*proxy),
+		tokens:   make(map[string]string),
+		urls:     make(map[string]string),
+		uploads:  make(map[string]string),
 	}
 	created.groups[env.root] = env.rootID
 
@@ -214,7 +214,7 @@ func (w *world) fullPath(role, path string) string {
 
 // url is the URL the binary is given for a role.
 func (w *world) url(role string) string {
-	if url, ok := w.unreachable[role]; ok {
+	if url, ok := w.urls[role]; ok {
 		return url
 	}
 
@@ -257,7 +257,7 @@ func (w *world) makeUnreachable(role string) error {
 		return fmt.Errorf("reserve a port: %w", err)
 	}
 
-	w.unreachable[role] = "http://" + listener.Addr().String()
+	w.urls[role] = "http://" + listener.Addr().String()
 
 	err = listener.Close()
 	if err != nil {

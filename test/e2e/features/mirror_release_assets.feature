@@ -51,6 +51,19 @@ Feature: mirror_release_assets
     And the destination project "mirror/app" contains the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
     And the destination project "mirror/app" release "v1" contains the link "tool" to the package file "tool/1.0.0/tool.bin"
 
+  Scenario: a link through the former path of a renamed project is copied
+    Given the source project "team/app" has the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
+    And the source project "team/app" release "v1" has the link "tool" to the package file "tool/1.0.0/tool.bin" at "/bin/tool"
+    And the source project "team/app" is renamed to "team/app2"
+    And the mirror mapping:
+      """
+      {"projects": {"{source}/team/app2": {"destination_path": "{destination}/mirror/app2", "mirror_releases": true, "mirror_release_assets": true}}}
+      """
+    When I run gitlab-sync
+    Then the exit code is 0
+    And the destination project "mirror/app2" contains the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
+    And the destination project "mirror/app2" release "v1" contains the link "tool" to the package file "tool/1.0.0/tool.bin"
+
   @observed
   Scenario: a generic package file that did not change is not copied again
     Given the source project "team/app" has the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"

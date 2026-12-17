@@ -233,9 +233,8 @@ func claimFileName(used map[string]struct{}, name string, linkID int64) string {
 	}
 }
 
-// planReleaseAssets classifies every link of a source release.
-// sourceRoot is the web root of the source instance (see instanceRootURL). A link
-// to the instance that is not a file of sourceProject (see pathInProject) is
+// planReleaseAssets classifies every link of a source release. A link that is not
+// to a file of the source project (see releaseAssetSource.projectFile) is
 // external: its file is not copied.
 //
 // The files of links that are not a generic package are all stored in the same
@@ -243,7 +242,7 @@ func claimFileName(used map[string]struct{}, name string, linkID int64) string {
 // file name, the one with the lowest ID keeps it and the others get their link ID
 // as a prefix. Links added to the release later get higher IDs, so the files that
 // were already mirrored keep their names across runs.
-func planReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, release *gitlab.Release) []*releaseAssetPlan {
+func planReleaseAssets(source *releaseAssetSource, release *gitlab.Release) []*releaseAssetPlan {
 	links := slices.DeleteFunc(slices.Clone(release.Assets.Links), func(link *gitlab.ReleaseLink) bool {
 		return link == nil
 	})
@@ -263,13 +262,13 @@ func planReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, relea
 			continue
 		}
 
-		relativePath, onInstance := instanceRelativePath(sourceRoot, linkURL)
-		if !onInstance || !pathInProject(relativePath, sourceProject) {
+		fileURL, relativePath, inProject := source.projectFile(linkURL)
+		if !inProject {
 			continue
 		}
 
-		plan.SourceURL = linkURL
-		plan.SourceProject = sourceProject
+		plan.SourceURL = fileURL
+		plan.SourceProject = source.project
 
 		if packageFile, ok := parseGenericPackagePath(relativePath); ok {
 			plan.Kind = releaseAssetGenericPackage

@@ -2,7 +2,6 @@ package mirroring
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -32,7 +31,7 @@ func (g *GitlabInstance) DryRunReleases(sourceGitlabInstance *GitlabInstance, so
 		}
 	}
 
-	sourceRoot := instanceRootURL(sourceGitlabInstance.Gitlab)
+	source := sourceGitlabInstance.releaseAssetSource(sourceProject, sourceReleases)
 	destinationURL := instanceRootURL(g.Gitlab).String() + copyOptions.DestinationPath
 
 	// Print the releases that will be created in the destination project
@@ -50,7 +49,7 @@ func (g *GitlabInstance) DryRunReleases(sourceGitlabInstance *GitlabInstance, so
 			continue
 		}
 
-		err = dryRunReleaseAssets(sourceRoot, sourceProject, release, destinationReleases[release.TagName])
+		err = dryRunReleaseAssets(source, release, destinationReleases[release.TagName])
 		if err != nil {
 			return err
 		}
@@ -92,10 +91,10 @@ func (g *GitlabInstance) dryRunDestinationReleases(destinationPath string) (map[
 
 // dryRunReleaseAssets prints what mirroring the assets of release does, including
 // the links of destinationRelease (nil when it does not exist) that would be deleted.
-func dryRunReleaseAssets(sourceRoot *url.URL, sourceProject *gitlab.Project, release, destinationRelease *gitlab.Release) error {
+func dryRunReleaseAssets(source *releaseAssetSource, release, destinationRelease *gitlab.Release) error {
 	sourceLinkNames := make(map[string]struct{}, len(release.Assets.Links))
 
-	for _, plan := range planReleaseAssets(sourceRoot, sourceProject, release) {
+	for _, plan := range planReleaseAssets(source, release) {
 		sourceLinkNames[plan.Link.Name] = struct{}{}
 
 		_, err := fmt.Fprintf(os.Stdout, "      - Asset %s: %s\n", plan.Link.Name, plan)

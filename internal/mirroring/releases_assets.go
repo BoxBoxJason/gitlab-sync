@@ -40,13 +40,14 @@ func (g *GitlabInstance) mirrorReleasesWithAssets(sourceGitlab *GitlabInstance, 
 
 	// Computed over every release, so that deleting a stale link of one release never
 	// deletes a package file another release still links to.
-	referenced := referencedPackageFiles(instanceRootURL(sourceGitlab.Gitlab), sourceProject, sourceReleases)
+	source := sourceGitlab.releaseAssetSource(sourceProject, sourceReleases)
+	referenced := referencedPackageFiles(source, sourceReleases)
 
 	var waitGroup sync.WaitGroup
 
 	for tagName, sourceRelease := range sourceReleasesByTag {
 		waitGroup.Go(func() {
-			g.mirrorReleaseWithAssets(sourceGitlab, sourceProject, destinationProject, sourceRelease, existingReleases[tagName], referenced)
+			g.mirrorReleaseWithAssets(sourceGitlab, source, destinationProject, sourceRelease, existingReleases[tagName], referenced)
 		})
 	}
 
@@ -99,7 +100,7 @@ func vanishedReleases(sourceReleases, existingReleases map[string]*gitlab.Releas
 
 // mirrorReleaseWithAssets creates sourceRelease in the destination project when
 // existingRelease (its destination counterpart) is nil, then mirrors its asset links.
-func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release, referenced map[genericPackageFile]struct{}) {
+func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, source *releaseAssetSource, destinationProject *gitlab.Project, sourceRelease, existingRelease *gitlab.Release, referenced map[genericPackageFile]struct{}) {
 	var existingLinks []*gitlab.ReleaseLink
 
 	if existingRelease != nil {
@@ -120,5 +121,60 @@ func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, s
 		}
 	}
 
-	g.MirrorReleaseAssets(sourceGitlab, sourceProject, destinationProject, sourceRelease, existingLinks, referenced)
+	g.mirrorReleaseLinks(sourceGitlab, source, destinationProject, sourceRelease, existingLinks, referenced)
+}
+
+// MirrorReleaseAssets mirrors the links of a source release to the destination
+// release (see MirrorReleaseAsset), then deletes the destination links the source
+// release no longer has (see DeleteStaleReleaseAsset). existingLinks are the links
+// of the destination release, matched by name. referenced are the destination
+// package files used by the links of every source release of the project; when
+// nil, only the links of release are considered.
+// Every failure is logged as it happens via helpers.Report.
+func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
+	source := sourceGitlab.releaseAssetSource(sourceProject, []*gitlab.Release{release})
+	g.mirrorReleaseLinks(sourceGitlab, source, destinationProject, release, existingLinks, referenced)
+}
+
+// mirrorReleaseLinks is MirrorReleaseAssets with the files of the source project
+// located by source.
+func (g *GitlabInstance) mirrorReleaseLinks(sourceGitlab *GitlabInstance, source *releaseAssetSource, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
+	if referenced == nil {
+		referenced = referencedPackageFiles(source, []*gitlab.Release{release})
+	}
+
+	linksByName := make(map[string]*gitlab.ReleaseLink, len(existingLinks))
+	for _, link := range existingLinks {
+		if link != nil {
+			linksByName[link.Name] = link
+		}
+	}
+
+	for _, plan := range planReleaseAssets(source, release) {
+		existingLink := linksByName[plan.Link.Name]
+
+		operation := telemetry.OperationCreate
+		if existingLink != nil {
+			operation = telemetry.OperationSync
+		}
+
+		err := g.MirrorReleaseAsset(sourceGitlab, destinationProject, release.TagName, plan, existingLink)
+		telemetry.RecordEntity(telemetry.EntityAsset, operation, telemetry.OutcomeOf(err))
+
+		if err != nil {
+			helpers.Report(fmt.Errorf("failed to mirror asset %s of release %s in project %s: %w", plan.Link.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
+		}
+
+		delete(linksByName, plan.Link.Name)
+	}
+
+	// What is left are the destination links the source release does not have.
+	for _, staleLink := range linksByName {
+		err := g.DeleteStaleReleaseAsset(destinationProject, release.TagName, staleLink, referenced)
+		telemetry.RecordEntity(telemetry.EntityAsset, telemetry.OperationDelete, telemetry.OutcomeOf(err))
+
+		if err != nil {
+			helpers.Report(fmt.Errorf("failed to delete asset %s of release %s in project %s: %w", staleLink.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
+		}
+	}
 }

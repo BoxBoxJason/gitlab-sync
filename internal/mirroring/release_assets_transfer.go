@@ -20,6 +20,26 @@ const (
 	schemeHTTPS  = "https"
 )
 
+// keepRedirectKey is the request context key that makes the client return a
+// redirect response instead of following it (see checkRedirect).
+type keepRedirectKey struct{}
+
+// checkRedirect returns the redirect response itself for a request whose context
+// holds keepRedirectKey, and otherwise follows the redirect with
+// stripTokenOnCrossHostRedirect.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if req.Context().Value(keepRedirectKey{}) != nil {
+		return http.ErrUseLastResponse
+	}
+
+	return stripTokenOnCrossHostRedirect(req, via)
+}
+
+// isRedirect reports whether status is an HTTP redirect status.
+func isRedirect(status int) bool {
+	return status >= http.StatusMultipleChoices && status < http.StatusBadRequest && status != http.StatusNotModified
+}
+
 // stripTokenOnCrossHostRedirect removes the instance token from a redirect that
 // leaves the host of the first request, downgrades it from https, or leaves the
 // download scope of the request (see withDownloadScope). net/http only

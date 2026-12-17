@@ -117,7 +117,7 @@ func buildGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) 
 		return nil, fmt.Errorf("failed to initialize GitLab client: %w", err)
 	}
 
-	gitlabClient.HTTPClient().CheckRedirect = stripTokenOnCrossHostRedirect
+	gitlabClient.HTTPClient().CheckRedirect = checkRedirect
 
 	gitlabInstance := &GitlabInstance{
 		Gitlab:       gitlabClient,

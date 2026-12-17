@@ -4,9 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/boxboxjason/gitlab-sync/internal/telemetry"
-	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
-
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 )
@@ -240,53 +237,4 @@ func (g *GitlabInstance) deleteLinkedPackageFile(destinationProject *gitlab.Proj
 	}
 
 	return g.deletePackageFiles(destinationProject, files)
-}
-
-// MirrorReleaseAssets mirrors the links of a source release to the destination
-// release (see MirrorReleaseAsset), then deletes the destination links the source
-// release no longer has (see DeleteStaleReleaseAsset). existingLinks are the links
-// of the destination release, matched by name. referenced are the destination
-// package files used by the links of every source release of the project; when
-// nil, only the links of release are considered.
-// Every failure is logged as it happens via helpers.Report.
-func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
-	sourceRoot := instanceRootURL(sourceGitlab.Gitlab)
-	if referenced == nil {
-		referenced = referencedPackageFiles(sourceRoot, sourceProject, []*gitlab.Release{release})
-	}
-
-	linksByName := make(map[string]*gitlab.ReleaseLink, len(existingLinks))
-	for _, link := range existingLinks {
-		if link != nil {
-			linksByName[link.Name] = link
-		}
-	}
-
-	for _, plan := range planReleaseAssets(sourceRoot, sourceProject, release) {
-		existingLink := linksByName[plan.Link.Name]
-
-		operation := telemetry.OperationCreate
-		if existingLink != nil {
-			operation = telemetry.OperationSync
-		}
-
-		err := g.MirrorReleaseAsset(sourceGitlab, destinationProject, release.TagName, plan, existingLink)
-		telemetry.RecordEntity(telemetry.EntityAsset, operation, telemetry.OutcomeOf(err))
-
-		if err != nil {
-			helpers.Report(fmt.Errorf("failed to mirror asset %s of release %s in project %s: %w", plan.Link.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
-		}
-
-		delete(linksByName, plan.Link.Name)
-	}
-
-	// What is left are the destination links the source release does not have.
-	for _, staleLink := range linksByName {
-		err := g.DeleteStaleReleaseAsset(destinationProject, release.TagName, staleLink, referenced)
-		telemetry.RecordEntity(telemetry.EntityAsset, telemetry.OperationDelete, telemetry.OutcomeOf(err))
-
-		if err != nil {
-			helpers.Report(fmt.Errorf("failed to delete asset %s of release %s in project %s: %w", staleLink.Name, release.TagName, destinationProject.HTTPURLToRepo, err))
-		}
-	}
 }

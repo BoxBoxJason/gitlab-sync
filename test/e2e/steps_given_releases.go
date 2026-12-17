@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -66,6 +67,20 @@ func (s *steps) releaseLinkToUpload(name, tag, link, file string) error {
 	}
 
 	return s.addReleaseLink(name, tag, &gitlab.CreateReleaseLinkOptions{Name: &link, URL: &target})
+}
+
+// renameProject changes the path and name of a source project to the last element
+// of newName, which keeps the same namespace. GitLab redirects the former path.
+func (s *steps) renameProject(name, newName string) error {
+	fullPath := s.w.fullPath(roleSource, name)
+	newPath := path.Base(newName)
+
+	_, _, err := s.w.env.client.Projects.EditProject(fullPath, &gitlab.EditProjectOptions{Name: &newPath, Path: &newPath})
+	if err != nil {
+		return fmt.Errorf("rename %s to %s: %w", fullPath, newPath, err)
+	}
+
+	return nil
 }
 
 // pointLinkToUpload points a link of a destination release to a file uploaded to

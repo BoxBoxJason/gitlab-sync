@@ -86,7 +86,7 @@ func TestRedirectOutOfTheProjectDropsTheToken(t *testing.T) {
 	release := &gitlab.Release{TagName: "v1"}
 	release.Assets.Links = []*gitlab.ReleaseLink{{ID: 1, Name: "x", URL: s.sourceRoot() + "test/group/project/-/releases/v1/downloads/x"}}
 
-	plans := planReleaseAssets(instanceRootURL(s.source.Gitlab), testProject, release)
+	plans := planReleaseAssets(newReleaseAssetSource(instanceRootURL(s.source.Gitlab), testProject), release)
 
 	_, err := s.destination.copyReleaseAssetFile(s.source, testProject2, plans[0])
 	if err == nil || len(s.uploads) != 0 {

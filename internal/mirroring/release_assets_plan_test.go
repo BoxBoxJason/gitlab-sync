@@ -205,7 +205,7 @@ func TestPlanReleaseAssets(t *testing.T) {
 		},
 	}
 
-	plans := planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release)
+	plans := planReleaseAssets(newReleaseAssetSource(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}), release)
 	if len(plans) != 5 {
 		t.Fatalf("expected 5 plans, got %d", len(plans))
 	}
@@ -254,7 +254,7 @@ func TestPlanReleaseAssetsFileNamesAreUnique(t *testing.T) {
 
 	names := make(map[string]int64)
 
-	for _, plan := range planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release) {
+	for _, plan := range planReleaseAssets(newReleaseAssetSource(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}), release) {
 		if previous, ok := names[plan.Package.FileName]; ok {
 			t.Errorf("links %d and %d are both copied to %q", previous, plan.Link.ID, plan.Package.FileName)
 		}
@@ -273,7 +273,7 @@ func TestPlanReleaseAssetsCopiesPackagesOfTheSourceProjectOnly(t *testing.T) {
 		{ID: 2, Name: "b", URL: "https://gitlab.example.com/api/v4/projects/2/packages/generic/tool/1.0/bin"},
 	}
 
-	plans := planReleaseAssets(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}, release)
+	plans := planReleaseAssets(newReleaseAssetSource(root, &gitlab.Project{ID: 1, PathWithNamespace: "g/p"}), release)
 
 	if _, copied := destinationPackageFileKey(plans[0]); !copied {
 		t.Error("the file of the source project is not copied")

@@ -155,7 +155,7 @@ func destinationPackageFileKey(plan *releaseAssetPlan) (genericPackageFile, bool
 // referencedPackageFiles returns the destination package files the links of
 // releases are copied to. A file in this set must never be deleted, even when a
 // destination link pointing to it is.
-func referencedPackageFiles(sourceRoot *url.URL, sourceProject *gitlab.Project, releases []*gitlab.Release) map[genericPackageFile]struct{} {
+func referencedPackageFiles(source *releaseAssetSource, releases []*gitlab.Release) map[genericPackageFile]struct{} {
 	referenced := make(map[genericPackageFile]struct{})
 
 	for _, release := range releases {
@@ -163,7 +163,7 @@ func referencedPackageFiles(sourceRoot *url.URL, sourceProject *gitlab.Project, 
 			continue
 		}
 
-		for _, plan := range planReleaseAssets(sourceRoot, sourceProject, release) {
+		for _, plan := range planReleaseAssets(source, release) {
 			if key, ok := destinationPackageFileKey(plan); ok {
 				referenced[key] = struct{}{}
 			}

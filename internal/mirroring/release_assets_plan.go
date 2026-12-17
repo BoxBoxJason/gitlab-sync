@@ -56,12 +56,18 @@ func (p *releaseAssetPlan) String() string {
 	case releaseAssetGenericPackage:
 		return fmt.Sprintf("generic package file %s/%s/%s copied to the destination package registry (if it is missing there or its checksum differs; its copies are deleted if it no longer exists on the source)", p.Package.Name, p.Package.Version, p.Package.FileName)
 	case releaseAssetInstanceFile:
-		return fmt.Sprintf("file copied to the destination package registry as %s/%s/%s (if the link does not already exist)", p.Package.Name, p.Package.Version, p.Package.FileName)
+		return fmt.Sprintf("file copied to the destination package registry as %s/%s/%s (if the link does not already exist, or still points to the source file)", p.Package.Name, p.Package.Version, p.Package.FileName)
 	case releaseAssetExternal:
 		return "external link copied unchanged (if the link does not already exist)"
 	default:
 		return "unknown asset kind"
 	}
+}
+
+// pointsToSourceFile reports whether link, a destination release link, points to
+// the source instance file of the plan instead of a destination copy.
+func (p *releaseAssetPlan) pointsToSourceFile(link *gitlab.ReleaseLink) bool {
+	return p.Kind == releaseAssetInstanceFile && link.URL == p.Link.URL
 }
 
 // instanceRootURL returns the web root of the instance behind client (its API base

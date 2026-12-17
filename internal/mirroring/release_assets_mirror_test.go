@@ -236,3 +236,42 @@ func TestMirrorGenericPackageAssetChecksums(t *testing.T) { //nolint:paralleltes
 		})
 	}
 }
+
+func TestMirrorReleaseAssetRepairsALinkToTheSourceFile(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
+	helpers.ResetReported()
+	t.Cleanup(helpers.ResetReported)
+
+	s := newReleaseAssetsTestServers(t)
+	s.serveSourceFiles()
+
+	sourceURL := s.sourceRoot() + "test/group/project/-/jobs/42/artifacts/raw/dist/report.txt?inline=false"
+	release := &gitlab.Release{TagName: "v1.0.0"}
+	release.Assets.Links = []*gitlab.ReleaseLink{
+		{ID: 2, Name: "report", URL: sourceURL, LinkType: "other"},
+		{ID: 3, Name: "docs", URL: "https://docs.example.com/app"},
+	}
+	existingLinks := []*gitlab.ReleaseLink{
+		{ID: 8, Name: "report", URL: sourceURL},
+		{ID: 9, Name: "docs", URL: "https://docs.example.com/app"},
+	}
+
+	s.destination.MirrorReleaseAssets(s.source, testProject, testProject2, release, existingLinks, nil)
+
+	if got := helpers.ExitCode(); got != 0 {
+		t.Fatalf("unexpected error when mirroring the assets: exit code %d", got)
+	}
+
+	if s.uploads["release-assets/v1.0.0/report.txt"] != "report-content" {
+		t.Errorf("expected the source file to be copied, got uploads %v", s.uploads)
+	}
+
+	wantURL := fmt.Sprintf("%sprojects/%d/packages/generic/release-assets/v1.0.0/report.txt", s.destination.Gitlab.BaseURL().String(), testProject2.ID)
+	updated := s.updatedLinksCopy()
+	if len(updated) != 1 || updated[0]["id"] != "8" || updated[0]["url"] != wantURL {
+		t.Errorf("expected link 8 to be pointed to %s, got %v", wantURL, updated)
+	}
+
+	if links := s.linksByName(); len(links) != 0 {
+		t.Errorf("expected no link to be created, got %v", links)
+	}
+}

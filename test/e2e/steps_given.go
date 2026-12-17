@@ -57,6 +57,7 @@ func (s *steps) registerGivenSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the source project "([^"]+)" no longer has the generic package file "([^"]+)"$`, s.removePackageFile)
 	scenario.Step(`^the source project "([^"]+)" no longer has the release "([^"]+)"$`, s.removeRelease)
 	scenario.Step(`^the source project "([^"]+)" release "([^"]+)" no longer has the link "([^"]*)"$`, s.removeReleaseLink)
+	scenario.Step(`^the destination project "([^"]+)" release "([^"]+)" link "([^"]*)" points back to the uploaded file "([^"]+)"$`, s.pointLinkToUpload)
 	scenario.Step(`^the mirror mapping:$`, s.mirrorMapping)
 }
 

@@ -50,18 +50,6 @@ var errSourceAssetMissing = errors.New("the file does not exist on the source in
 type releaseAssetKind int
 
 // ===========================================================================
-//                       RELEASE ASSETS PLANNING                            //
-// ===========================================================================
-
-// ===========================================================================
-//                        RELEASE ASSETS TRANSFER                           //
-// ===========================================================================
-
-// ===========================================================================
-//                       GENERIC PACKAGE CHECKSUMS                          //
-// ===========================================================================
-
-// ===========================================================================
 //                        RELEASE ASSETS MIRRORING                          //
 // ===========================================================================
 
@@ -175,8 +163,10 @@ func (g *GitlabInstance) mirrorGenericPackageAsset(sourceGitlab *GitlabInstance,
 //
 // Generic package files are compared with their destination copy by checksum, so
 // they are copied again when they changed or went missing, and their copies are
-// deleted when they no longer exist on the source. Other links are only mirrored
-// when existingLink is nil: their source offers no checksum to compare.
+// deleted when they no longer exist on the source. Other files are copied when
+// existingLink is nil or still points to the source file, and the link is then
+// created or pointed to the copy: their source offers no checksum to compare.
+// External links are only created when existingLink is nil.
 func (g *GitlabInstance) MirrorReleaseAsset(sourceGitlab *GitlabInstance, destinationProject *gitlab.Project, tagName string, plan *releaseAssetPlan, existingLink *gitlab.ReleaseLink) error {
 	if plan == nil || plan.Link == nil {
 		return errors.New("release asset link is nil")
@@ -188,7 +178,7 @@ func (g *GitlabInstance) MirrorReleaseAsset(sourceGitlab *GitlabInstance, destin
 		return g.mirrorGenericPackageAsset(sourceGitlab, destinationProject, tagName, plan, existingLink)
 	}
 
-	if existingLink != nil {
+	if existingLink != nil && !plan.pointsToSourceFile(existingLink) {
 		zap.L().Debug("release asset already exists", zap.String("release", tagName), zap.String("asset", plan.Link.Name), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
 
 		return nil
@@ -203,6 +193,12 @@ func (g *GitlabInstance) MirrorReleaseAsset(sourceGitlab *GitlabInstance, destin
 		}
 
 		linkURL = copyURL
+	}
+
+	if existingLink != nil {
+		zap.L().Info("Pointing release asset to its destination copy", zap.String("release", tagName), zap.String("asset", plan.Link.Name), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
+
+		return g.updateReleaseLink(destinationProject, tagName, plan, existingLink, linkURL)
 	}
 
 	return g.createReleaseLink(destinationProject, tagName, plan, linkURL)

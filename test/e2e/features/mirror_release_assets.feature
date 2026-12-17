@@ -32,6 +32,17 @@ Feature: mirror_release_assets
     And the destination project "mirror/app" release "v1" contains the link "notes" to the package file "release-assets/v1/note.txt"
 
   @observed
+  Scenario: a link the destination release has to the source file is pointed to a copy
+    Given the source project "team/app" has the uploaded file "note.txt" with the content "release notes"
+    And the source project "team/app" release "v1" has the link "notes" to the uploaded file "note.txt"
+    When I run gitlab-sync
+    And the destination project "mirror/app" release "v1" link "notes" points back to the uploaded file "note.txt"
+    And I run gitlab-sync
+    Then the exit code is 0
+    And the destination project "mirror/app" release "v1" has 1 link
+    And the destination project "mirror/app" release "v1" contains the link "notes" to the package file "release-assets/v1/note.txt"
+
+  @observed
   Scenario: a generic package file is copied under the same name and version
     Given the source project "team/app" has the generic package file "tool/1.0.0/tool.bin" with the content "binary v1"
     And the source project "team/app" release "v1" has the link "tool" to the package file "tool/1.0.0/tool.bin" at "/bin/tool"

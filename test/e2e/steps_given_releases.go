@@ -68,6 +68,37 @@ func (s *steps) releaseLinkToUpload(name, tag, link, file string) error {
 	return s.addReleaseLink(name, tag, &gitlab.CreateReleaseLinkOptions{Name: &link, URL: &target})
 }
 
+// pointLinkToUpload points a link of a destination release to a file uploaded to
+// the source.
+func (s *steps) pointLinkToUpload(name, tag, link, file string) error {
+	target, ok := s.w.uploads[file]
+	if !ok {
+		return fmt.Errorf("no file %q was uploaded", file)
+	}
+
+	fullPath := s.w.fullPath(roleDestination, name)
+
+	links, _, err := s.w.env.client.ReleaseLinks.ListReleaseLinks(fullPath, tag, nil)
+	if err != nil {
+		return fmt.Errorf("list the links of the release %s of %s: %w", tag, fullPath, err)
+	}
+
+	for _, candidate := range links {
+		if candidate.Name != link {
+			continue
+		}
+
+		_, _, err = s.w.env.client.ReleaseLinks.UpdateReleaseLink(fullPath, tag, candidate.ID, &gitlab.UpdateReleaseLinkOptions{URL: &target})
+		if err != nil {
+			return fmt.Errorf("point the link %s of %s to %s: %w", link, fullPath, target, err)
+		}
+
+		return nil
+	}
+
+	return fmt.Errorf("the release %s of %s has no link %q", tag, fullPath, link)
+}
+
 // uploadedFile attaches a file to a project: it is served by the instance, outside
 // of the package registry.
 func (s *steps) uploadedFile(name, file, content string) error {

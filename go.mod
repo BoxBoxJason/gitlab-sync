@@ -15,7 +15,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	go.opentelemetry.io/proto/slim/otlp v1.11.1
+	go.opentelemetry.io/proto/slim/otlp v1.12.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12

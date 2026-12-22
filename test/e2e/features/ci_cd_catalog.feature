@@ -81,4 +81,4 @@ Feature: ci_cd_catalog
       """
     When I run gitlab-sync
     Then the exit code is not 0
-    And the output matches "failed to add project {destination}/mirror/app to CI/CD catalog"
+    And the output matches "failed to set cicd_catalog_enabled=true on project {destination}/mirror/app"

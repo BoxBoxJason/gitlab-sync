@@ -179,42 +179,55 @@ func (g *GitlabInstance) CopyProjectAvatar(destinationGitlabInstance *GitlabInst
 	return nil
 }
 
-// AddProjectToCICDCatalog enables the CI/CD catalog resource for the project in the destination GitLab instance.
-// It skips the API call if the project is already registered as a CI/CD catalog resource.
+// SyncProjectCICDCatalog enables or disables the CI/CD catalog resource of a
+// project of the destination GitLab instance, so that it matches the mirroring
+// options: false and unset both mean disabled. No edit is made when the project
+// already matches.
 // Requires GitLab 19.3+ on the destination instance, since it relies on the "cicd_catalog_enabled" project API field introduced in that version.
-func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error {
-	if project.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
+func (g *GitlabInstance) SyncProjectCICDCatalog(project *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) error {
+	enabled := helpers.Deref(copyOptions.CICDCatalog, false)
+
+	current, err := g.inCICDCatalog(project)
+	// When the state cannot be read, enabling is attempted anyway: the edit
+	// tells what is wrong. Disabling is not, as most projects have nothing to
+	// disable and an older destination refuses the edit.
+	if err != nil && !enabled {
+		return fmt.Errorf("failed to check whether project %s is in the CI/CD catalog: %w", project.PathWithNamespace, err)
+	}
+
+	if err == nil && current == enabled {
+		zap.L().Debug("Project CI/CD catalog setting is already in sync, skipping", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
 		return nil
 	}
 
-	// The REST project listings do not tell whether a project is in the catalog,
-	// only getting it does; the GraphQL discovery does. When getting it fails, the
-	// edit below is attempted anyway.
-	if g.discovery.withGraphQL {
-		return g.enableCICDCatalog(project)
-	}
+	zap.L().Debug("Updating project CI/CD catalog setting", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
-	current, _, getErr := g.Gitlab.Projects.GetProject(project.ID, nil)
-	if getErr == nil && current.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
-
-		return nil
-	}
-
-	return g.enableCICDCatalog(project)
-}
-
-func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
-	zap.L().Debug("Adding project to CI/CD catalog", zap.String("project", project.HTTPURLToRepo))
-
-	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: new(true)})
+	_, _, err = g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: &enabled})
 	if err != nil {
-		return fmt.Errorf("failed to add project %s to CI/CD catalog: %w", project.PathWithNamespace, err)
+		return fmt.Errorf("failed to set cicd_catalog_enabled=%t on project %s: %w", enabled, project.PathWithNamespace, err)
 	}
 
 	return nil
+}
+
+// inCICDCatalog tells whether the project is a CI/CD catalog resource.
+//
+// The REST project listings do not tell, only getting the project does. The
+// GraphQL discovery does too, but it also reports the catalog resources of
+// destinations older than GitLab 19.3, which cannot be disabled through the
+// REST API: a project it found in the catalog is read again.
+func (g *GitlabInstance) inCICDCatalog(project *gitlab.Project) (bool, error) {
+	if g.discovery.withGraphQL && !project.CICDCatalogEnabled {
+		return false, nil
+	}
+
+	current, _, err := g.Gitlab.Projects.GetProject(project.ID, nil)
+	if err != nil {
+		return false, err //nolint:wrapcheck // wrapped by SyncProjectCICDCatalog
+	}
+
+	return current.CICDCatalogEnabled, nil
 }
 
 // ClaimOwnershipToProject ensures the authenticated user is a direct owner of the specified project.

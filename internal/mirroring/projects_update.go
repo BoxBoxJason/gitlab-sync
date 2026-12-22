@@ -36,7 +36,7 @@ func (t *taskFailures) Failed() bool {
 }
 
 // UpdateProjectFromSource updates the destination project with settings from the source project.
-// It enables the project mirror pull, copies the project avatar, and optionally adds the project to the CI/CD catalog.
+// It enables the project mirror pull, copies the project avatar, and adds the project to or removes it from the CI/CD catalog.
 // It also mirrors releases if the option is set.
 // The function uses goroutines to perform these tasks concurrently and waits for all of them to finish.
 //

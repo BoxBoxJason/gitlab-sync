@@ -93,23 +93,14 @@ func TestCICDCatalogReconciliation(t *testing.T) {
 	}
 }
 
-// TestCreateProjectFromSourceCICDCatalog checks that a project is created out of
-// the catalog when the mapping keeps it out. One that goes in the catalog is
-// added to it once it has its content.
+// TestCreateProjectFromSourceCICDCatalog checks that the creation of a project
+// leaves the catalog alone: GitLab refuses the field, even false, to a user who
+// is not an owner of the namespace, and a new project is not in the catalog.
 func TestCreateProjectFromSourceCICDCatalog(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		want    any
-		mapping *bool
-		name    string
-	}{
-		{name: "false", mapping: new(false), want: false},
-		{name: "unset", want: false},
-		{name: "true", mapping: new(true)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for name, mapping := range map[string]*bool{"false": new(false), "unset": nil, "true": new(true)} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			mux, instance := setupEmptyTestServer(t, RoleDestination)
@@ -128,13 +119,13 @@ func TestCreateProjectFromSourceCICDCatalog(t *testing.T) {
 				writeJSONResponse(w, http.StatusCreated, `{"id": 42}`)
 			})
 
-			_, err := instance.CreateProjectFromSource(&gitlab.Project{Name: "app", Path: "app"}, &mirrorcfg.MirroringOptions{DestinationPath: "app", CICDCatalog: tt.mapping})
+			_, err := instance.CreateProjectFromSource(&gitlab.Project{Name: "app", Path: "app"}, &mirrorcfg.MirroringOptions{DestinationPath: "app", CICDCatalog: mapping})
 			if err != nil {
 				t.Fatalf("CreateProjectFromSource: %v", err)
 			}
 
-			if got := (<-created)["cicd_catalog_enabled"]; got != tt.want {
-				t.Errorf("cicd_catalog_enabled = %v, want %v", got, tt.want)
+			if got, sent := (<-created)["cicd_catalog_enabled"]; sent {
+				t.Errorf("the creation sent cicd_catalog_enabled = %v", got)
 			}
 		})
 	}

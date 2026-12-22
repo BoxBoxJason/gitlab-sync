@@ -127,12 +127,6 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 		projectCreationArgs.DefaultBranch = &sourceProject.DefaultBranch
 	}
 
-	// A project that goes in the CI/CD catalog is added once it has its content
-	// (see SyncProjectCICDCatalog).
-	if !helpers.Deref(copyOptions.CICDCatalog, false) {
-		projectCreationArgs.CICDCatalogEnabled = new(false)
-	}
-
 	if g.PullMirrorAvailable {
 		projectCreationArgs.MirrorTriggerBuilds = copyOptions.MirrorTriggerBuilds
 	}

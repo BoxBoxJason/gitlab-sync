@@ -127,6 +127,12 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 		projectCreationArgs.DefaultBranch = &sourceProject.DefaultBranch
 	}
 
+	// A project that goes in the CI/CD catalog is added once it has its content
+	// (see SyncProjectCICDCatalog).
+	if !helpers.Deref(copyOptions.CICDCatalog, false) {
+		projectCreationArgs.CICDCatalogEnabled = new(false)
+	}
+
 	if g.PullMirrorAvailable {
 		projectCreationArgs.MirrorTriggerBuilds = copyOptions.MirrorTriggerBuilds
 	}
@@ -158,7 +164,7 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 	return destinationProject, nil
 }
 
-// enqueueOptionalProjectTasks enqueues optional tasks related to project creation, such as adding the project to the CI/CD catalog and mirroring issues.
+// enqueueOptionalProjectTasks enqueues optional tasks related to project creation, such as reconciling its CI/CD catalog setting and mirroring issues.
 // It uses goroutines to perform these tasks concurrently and a wait group to wait for their completion.
 func enqueueOptionalProjectTasks(
 	destinationGitlabInstance *GitlabInstance,
@@ -169,15 +175,13 @@ func enqueueOptionalProjectTasks(
 	waitGroup *sync.WaitGroup,
 	failures *taskFailures,
 ) {
-	if helpers.Deref(copyOptions.CICDCatalog, false) {
-		waitGroup.Add(1)
+	waitGroup.Add(1)
 
-		go func(project *gitlab.Project) {
-			defer waitGroup.Done()
+	go func(project *gitlab.Project) {
+		defer waitGroup.Done()
 
-			failures.Report(destinationGitlabInstance.AddProjectToCICDCatalog(project))
-		}(destinationProject)
-	}
+		failures.Report(destinationGitlabInstance.SyncProjectCICDCatalog(project, copyOptions))
+	}(destinationProject)
 
 	if helpers.Deref(copyOptions.MirrorIssues, false) {
 		waitGroup.Add(1)

@@ -95,8 +95,13 @@ func buildGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) 
 		clientOpts = append(clientOpts, gitlab.WithUserAgent(initArgs.UserAgent))
 	}
 
-	// Initialize the GitLab client with the custom HTTP client
-	gitlabClient, err := gitlab.NewClient(initArgs.GitlabToken, clientOpts...)
+	// The GraphQL API refuses an empty token, but answers a request without one.
+	var auth gitlab.AuthSource = gitlab.Unauthenticated{}
+	if initArgs.GitlabToken != "" {
+		auth = gitlab.AccessTokenAuthSource{Token: initArgs.GitlabToken}
+	}
+
+	gitlabClient, err := gitlab.NewAuthSourceClient(auth, clientOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize GitLab client: %w", err)
 	}

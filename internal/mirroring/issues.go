@@ -38,22 +38,11 @@ func (g *GitlabInstance) FetchProjectIssues(project *gitlab.Project) ([]*gitlab.
 		},
 	}
 
-	issues := make([]*gitlab.Issue, 0)
-
-	for {
-		fetchedIssues, resp, err := g.Gitlab.Issues.ListProjectIssues(project.ID, fetchOpts)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list issues for project %s: %w", project.PathWithNamespace, err)
-		}
-
-		issues = append(issues, fetchedIssues...)
-
-		// GitLab omits the total page count above 10,000 results: follow the next page instead.
-		if resp == nil || resp.NextPage == 0 {
-			break
-		}
-
-		fetchOpts.Page = resp.NextPage
+	issues, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.Issue, *gitlab.Response, error) {
+		return g.Gitlab.Issues.ListProjectIssues(project.ID, fetchOpts, page)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list issues for project %s: %w", project.PathWithNamespace, err)
 	}
 
 	return issues, nil

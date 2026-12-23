@@ -28,34 +28,30 @@ func (g *GitlabInstance) listGenericPackageFiles(pid any, packageFile genericPac
 		PackageVersion: &packageFile.Version,
 	}
 
+	packages, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.Package, *gitlab.Response, error) {
+		return g.Gitlab.Packages.ListProjectPackages(pid, listOptions, page)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list generic packages %s/%s: %w", packageFile.Name, packageFile.Version, err)
+	}
+
 	var files []packageFileRef
 
-	for {
-		packages, resp, err := g.Gitlab.Packages.ListProjectPackages(pid, listOptions)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list generic packages %s/%s: %w", packageFile.Name, packageFile.Version, err)
+	for _, pkg := range packages {
+		// The package_name filter is a partial match: keep the exact package only.
+		if pkg == nil || pkg.Name != packageFile.Name || pkg.Version != packageFile.Version {
+			continue
 		}
 
-		for _, pkg := range packages {
-			// The package_name filter is a partial match: keep the exact package only.
-			if pkg == nil || pkg.Name != packageFile.Name || pkg.Version != packageFile.Version {
-				continue
-			}
-
-			packageFiles, listErr := g.listPackageFilesNamed(pid, pkg.ID, packageFile.FileName)
-			if listErr != nil {
-				return nil, listErr
-			}
-
-			files = append(files, packageFiles...)
+		packageFiles, listErr := g.listPackageFilesNamed(pid, pkg.ID, packageFile.FileName)
+		if listErr != nil {
+			return nil, listErr
 		}
 
-		if resp == nil || resp.NextPage == 0 {
-			return files, nil
-		}
-
-		listOptions.Page = resp.NextPage
+		files = append(files, packageFiles...)
 	}
+
+	return files, nil
 }
 
 // listPackageFilesNamed returns the files named fileName of package packageID of project pid.
@@ -64,26 +60,22 @@ func (g *GitlabInstance) listPackageFilesNamed(pid any, packageID int64, fileNam
 		ListOptions: gitlab.ListOptions{PerPage: packagesPerPage, Page: 1},
 	}
 
+	packageFiles, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.PackageFile, *gitlab.Response, error) {
+		return g.Gitlab.Packages.ListPackageFiles(pid, packageID, listOptions, page)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the files of package %d: %w", packageID, err)
+	}
+
 	var files []packageFileRef
 
-	for {
-		packageFiles, resp, err := g.Gitlab.Packages.ListPackageFiles(pid, packageID, listOptions)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list the files of package %d: %w", packageID, err)
+	for _, file := range packageFiles {
+		if file != nil && file.FileName == fileName {
+			files = append(files, packageFileRef{File: file, PackageID: packageID})
 		}
-
-		for _, file := range packageFiles {
-			if file != nil && file.FileName == fileName {
-				files = append(files, packageFileRef{File: file, PackageID: packageID})
-			}
-		}
-
-		if resp == nil || resp.NextPage == 0 {
-			return files, nil
-		}
-
-		listOptions.Page = resp.NextPage
 	}
+
+	return files, nil
 }
 
 // newestPackageFile returns the most recently uploaded file (the one with the highest ID), or nil when files is empty.

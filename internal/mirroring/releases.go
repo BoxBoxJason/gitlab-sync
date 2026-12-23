@@ -36,21 +36,11 @@ func (g *GitlabInstance) FetchProjectReleases(project *gitlab.Project) ([]*gitla
 		},
 	}
 
-	releases := make([]*gitlab.Release, 0)
-
-	for {
-		fetchedReleases, resp, err := g.Gitlab.Releases.ListReleases(project.ID, fetchOpts)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list releases for project %s: %w", project.PathWithNamespace, err)
-		}
-
-		releases = append(releases, fetchedReleases...)
-
-		if resp.NextPage == 0 {
-			break
-		}
-
-		fetchOpts.Page = resp.NextPage
+	releases, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.Release, *gitlab.Response, error) {
+		return g.Gitlab.Releases.ListReleases(project.ID, fetchOpts, page)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list releases for project %s: %w", project.PathWithNamespace, err)
 	}
 
 	return releases, nil

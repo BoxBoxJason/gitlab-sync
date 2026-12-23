@@ -71,25 +71,21 @@ func (g *GitlabInstance) addGroupPullMirrorDetails(fullPath string, found *disco
 		ListOptions:      gitlab.ListOptions{PerPage: projectsPerPage, Page: 1},
 	}
 
-	for {
-		projects, resp, err := g.Gitlab.Groups.ListGroupProjects(fullPath, opt)
-		if err != nil {
-			return fmt.Errorf("failed to read the pull mirror settings of the projects of group %s: %w", fullPath, err)
-		}
-
-		for _, details := range projects {
-			if project, ok := found.projects[details.PathWithNamespace]; ok {
-				copyPullMirrorDetails(project, details)
-				completed[details.PathWithNamespace] = struct{}{}
-			}
-		}
-
-		if resp == nil || resp.NextPage == 0 {
-			return nil
-		}
-
-		opt.Page = resp.NextPage
+	projects, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.Project, *gitlab.Response, error) {
+		return g.Gitlab.Groups.ListGroupProjects(fullPath, opt, page)
+	})
+	if err != nil {
+		return fmt.Errorf("failed to read the pull mirror settings of the projects of group %s: %w", fullPath, err)
 	}
+
+	for _, details := range projects {
+		if project, ok := found.projects[details.PathWithNamespace]; ok {
+			copyPullMirrorDetails(project, details)
+			completed[details.PathWithNamespace] = struct{}{}
+		}
+	}
+
+	return nil
 }
 
 // copyPullMirrorDetails copies the pull mirror settings of details to project.

@@ -92,22 +92,14 @@ func protectedAmong(rules []*gitlab.ProtectedBranch, branches []string) []string
 func (g *GitlabInstance) fetchProtectedBranches(project *gitlab.Project) ([]*gitlab.ProtectedBranch, error) {
 	fetchOpts := &gitlab.ListProtectedBranchesOptions{ListOptions: gitlab.ListOptions{PerPage: protectedBranchesPerPage, Page: 1}}
 
-	var rules []*gitlab.ProtectedBranch
-
-	for {
-		fetchedRules, resp, err := g.Gitlab.ProtectedBranches.ListProtectedBranches(project.ID, fetchOpts)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list the protected branches of %s: %w", project.PathWithNamespace, err)
-		}
-
-		rules = append(rules, fetchedRules...)
-
-		if resp.NextPage == 0 {
-			return rules, nil
-		}
-
-		fetchOpts.Page = resp.NextPage
+	rules, err := gitlab.ScanAndCollect(func(page gitlab.PaginationOptionFunc) ([]*gitlab.ProtectedBranch, *gitlab.Response, error) {
+		return g.Gitlab.ProtectedBranches.ListProtectedBranches(project.ID, fetchOpts, page)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the protected branches of %s: %w", project.PathWithNamespace, err)
 	}
+
+	return rules, nil
 }
 
 // openRules calls open on the rules to change for GitLab to accept a forced push of branches, and records in rules

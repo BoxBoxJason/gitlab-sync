@@ -3,24 +3,32 @@
    with source and destination on one server (shared API slots).
 
    repo:  cache entry mutex, then a probe slot (an API slot), released before a
-          git slot is taken (MirrorRepo).
+          git slot is taken (MirrorRepo). With the git slot, the lock of the
+          opened protections, then one API slot at a time, before the push and
+          after it (openedProtections).
    asset: asset transfer slot, then an API slot for the download, released
           before another one for the upload (copyReleaseAssetFile).
    group: muEnsureGroups, then one API slot at a time (ensureGroup).
-   api:   one API slot (limitedTransport). *)
+   api:   one API slot (limitedTransport).
+   signal: the lock of the opened protections, then one API slot at a time
+          (interrupt). *)
 EXTENDS Naturals, Sequences, FiniteSets
-CONSTANTS Tasks, ApiSlots, GitSlots, AssetSlots, Kind, r1, r2, a1, a2, g1, g2, p1, p2
+CONSTANTS Tasks, ApiSlots, GitSlots, AssetSlots, Kind, r1, r2, a1, a2, g1, g2, p1, p2, s1
 
 VARIABLES step, held
 vars == <<step, held>>
 
-Capacity == [api |-> ApiSlots, git |-> GitSlots, asset |-> AssetSlots, cache |-> 1, groups |-> 1]
+Capacity == [api |-> ApiSlots, git |-> GitSlots, asset |-> AssetSlots, cache |-> 1, groups |-> 1, protections |-> 1]
 
 Program(k) ==
-  CASE k = "repo"  -> <<<<"+", "cache">>, <<"+", "api">>, <<"-", "api">>, <<"+", "git">>, <<"-", "git">>, <<"-", "cache">>>>
+  CASE k = "repo"  -> <<<<"+", "cache">>, <<"+", "api">>, <<"-", "api">>, <<"+", "git">>,
+                       <<"+", "protections">>, <<"+", "api">>, <<"-", "api">>, <<"-", "protections">>,
+                       <<"+", "protections">>, <<"+", "api">>, <<"-", "api">>, <<"-", "protections">>,
+                       <<"-", "git">>, <<"-", "cache">>>>
     [] k = "asset" -> <<<<"+", "asset">>, <<"+", "api">>, <<"-", "api">>, <<"+", "api">>, <<"-", "api">>, <<"-", "asset">>>>
     [] k = "group" -> <<<<"+", "groups">>, <<"+", "api">>, <<"-", "api">>, <<"+", "api">>, <<"-", "api">>, <<"-", "groups">>>>
     [] k = "api"   -> <<<<"+", "api">>, <<"-", "api">>>>
+    [] k = "signal" -> <<<<"+", "protections">>, <<"+", "api">>, <<"-", "api">>, <<"-", "protections">>>>
 
 Holders(r) == {t \in Tasks: r \in held[t]}
 

@@ -38,6 +38,7 @@ func initializeScenario(env *environment) func(*godog.ScenarioContext) {
 
 		state.registerGivenSteps(scenario)
 		state.registerAccountSteps(scenario)
+		state.registerProtectionSteps(scenario)
 		state.registerRunSteps(scenario)
 		state.registerOutputSteps(scenario)
 		state.registerRequestSteps(scenario)

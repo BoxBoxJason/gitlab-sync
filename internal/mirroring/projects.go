@@ -60,7 +60,12 @@ func (g *GitlabInstance) MirrorProjectGit(sourceGitlabInstance *GitlabInstance, 
 	// repository waiting on another mirroring of the same source holds no slot.
 	slots := &helpers.MirrorSlots{Transfer: g.acquireGitSlot, Probe: g.acquireProbeSlot}
 
-	err = helpers.MirrorRepo(g.GitCache, sourceProject.HTTPURLToRepo, destinationProject.HTTPURLToRepo, sourceGitlabInstance.GitAuth, g.GitAuth, mirrorPushOptions(mirrorOptions), slots)
+	pushOptions := mirrorPushOptions(mirrorOptions)
+	if g.protections != nil {
+		pushOptions.Gate = &branchGate{destination: g, project: destinationProject}
+	}
+
+	err = helpers.MirrorRepo(g.GitCache, sourceProject.HTTPURLToRepo, destinationProject.HTTPURLToRepo, sourceGitlabInstance.GitAuth, g.GitAuth, pushOptions, slots)
 	if err != nil {
 		return fmt.Errorf("failed to mirror repository from %s to %s: %w", sourceProject.PathWithNamespace, destinationProject.PathWithNamespace, err)
 	}

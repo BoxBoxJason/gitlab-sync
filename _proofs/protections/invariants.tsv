@@ -1,0 +1,7 @@
+# id	status	file	function	hash	statement
+push-is-accepted	proven	internal/mirroring/protected_branches.go	openRules	6d44682a4cc87d97	Every overwritten branch accepts forced pushes once a rule opened for it, and only rules that refused one of them are opened.
+push-is-accepted	proven	internal/mirroring/protected_branches.go	deleteProtected	f928dfcc9d022714	The push is left with no protected branch to delete.
+settings-are-restored	model-checked	internal/mirroring/protected_branches_restore.go	open	4d828f10a08ee3e1	A rule that may allow force pushes is left to restore, and none opens once the run is interrupted (2 projects).
+settings-are-restored	model-checked	internal/mirroring/protected_branches_restore.go	restoreProject	060c5a839d2cd5b7	When the run ends, every opened rule is restored or its failure reported.
+settings-are-restored	model-checked	internal/mirroring/protected_branches_restore.go	interrupt	2600abd1bae1fe2f	When a signal ends the run, every opened rule is restored or its failure reported.
+settings-are-restored	model-checked	pkg/helpers/git_rewrites.go	pushThroughGate	8924afa378355604	The protections are restored after the push, whether it succeeded or not.

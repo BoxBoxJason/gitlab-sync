@@ -92,7 +92,41 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 }
 
 // staleDestinationRefs lists the destination branches and tags the local copy
-// no longer holds.
+// no longer holds (see staleRefs).
+func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]plumbing.ReferenceName, error) {
+	destinationRefs, err := listDestinationRefs(remote, pushAuth)
+	if err != nil {
+		return nil, err
+	}
+
+	heldRefs, err := localRefNames(repo)
+	if err != nil {
+		return nil, err
+	}
+
+	return staleRefs(destinationRefs, heldRefs), nil
+}
+
+// listDestinationRefs lists the refs of remote, none when it is empty.
+func listDestinationRefs(remote *git.Remote, pushAuth transport.AuthMethod) ([]*plumbing.Reference, error) {
+	destinationRefs, err := remote.List(&git.ListOptions{
+		Auth: pushAuth,
+		// Peeled entries ("refs/tags/v1^{}") are not refs of their own; asking
+		// the server to delete one would fail the push.
+		PeelingOption: git.IgnorePeeled,
+	})
+	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the destination references: %w", err)
+	}
+
+	return destinationRefs, nil
+}
+
+// staleRefs lists the branches and tags among destinationRefs that heldRefs lacks.
 //
 // Only branches and tags are considered: the other namespaces a GitLab remote
 // advertises (refs/merge-requests, refs/pipelines, refs/keep-around, ...) belong
@@ -103,29 +137,10 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 // branch to one the source still has.
 //
 //proof:git/push-converges
-func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]plumbing.ReferenceName, error) {
-	destinationRefs, err := remote.List(&git.ListOptions{
-		Auth: pushAuth,
-		// Peeled entries ("refs/tags/v1^{}") are not refs of their own; asking
-		// the server to delete one would fail the push.
-		PeelingOption: git.IgnorePeeled,
-	})
-	if err != nil {
-		if errors.Is(err, transport.ErrEmptyRemoteRepository) {
-			return nil, nil
-		}
-
-		return nil, fmt.Errorf("failed to list the destination references: %w", err)
-	}
-
-	heldRefs, err := localRefNames(repo)
-	if err != nil {
-		return nil, err
-	}
-
+func staleRefs(destinationRefs []*plumbing.Reference, heldRefs map[plumbing.ReferenceName]struct{}) []plumbing.ReferenceName {
 	currentBranch := advertisedHeadBranch(destinationRefs)
 
-	var staleRefs []plumbing.ReferenceName
+	var stale []plumbing.ReferenceName
 
 	for _, ref := range destinationRefs {
 		name := ref.Name()
@@ -144,10 +159,10 @@ func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth tra
 			continue
 		}
 
-		staleRefs = append(staleRefs, name)
+		stale = append(stale, name)
 	}
 
-	return staleRefs, nil
+	return stale
 }
 
 // localRefNames collects the names of the refs the local copy resolves to an

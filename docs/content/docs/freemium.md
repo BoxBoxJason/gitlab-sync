@@ -21,6 +21,21 @@ Pull mirroring requires GitLab Premium. When the destination instance is not pre
 - Only the refs a push carries are downloaded: the refs GitLab owns itself on the source (`refs/merge-requests`, `refs/pipelines`, `refs/keep-around`, ...) and the objects only they reach are never cloned.
 - Repositories are cloned into a temporary directory, so the container needs a writable `/tmp` (provided by the published image). Set `--cache-dir` to keep them instead.
 
+## Protected branches
+
+GitLab refuses a push that rewrites the history of a protected branch, or deletes one, whatever the rights of the token. It then refuses the whole push: the other branches and the tags are not updated either. This happens when the history of a branch was rewritten at the source, when someone committed to the destination, or when the source dropped a branch that the destination protects.
+
+With `--overwrite-protected-branches` (`GITLAB_SYNC_OVERWRITE_PROTECTED_BRANCHES=true`), gitlab-sync handles these branches itself:
+
+- **Overwritten branches:** *Allowed to force push* is turned on for the protection rule of the branch, and off again once the push is over, even when it failed. Nothing else in the rule changes, and rules that already allow force pushes are left alone. A wildcard rule (`release/*`) is open for all its branches in the meantime.
+- **Deleted branches:** they are deleted through the API right before the push. Their protection rule stays. None is deleted with `prune_destination_refs: false`.
+
+A push that only adds commits to protected branches changes no rule.
+
+- The destination token needs the Maintainer role on the project, and must be allowed to push to the branch: a rule set to *No one* still refuses the push.
+- An interrupted run (`Ctrl+C`, `SIGTERM`) restores the rules before it stops. A run that is killed (`SIGKILL`, a second signal) cannot: turn *Allowed to force push* off by hand, later runs take it for the setting of the rule.
+- A rule that could not be restored is reported as a blocking error naming the project and the rule.
+
 ## Git engines
 
 The clones, fetches and pushes run with one of two engines, chosen with `--git-engine` (`GITLAB_SYNC_GIT_ENGINE`):

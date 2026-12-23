@@ -43,14 +43,17 @@ type GitlabInstance struct {
 	// repositoryImport, when not nil, has the destination import the
 	// repositories of the projects it creates (see --import-new-repositories).
 	repositoryImport *repositoryImport
-	Projects         map[string]*gitlab.Project
-	Groups           map[string]*gitlab.Group
-	Role             string
-	InstanceSize     string
-	discovery        discoveryState
-	UserID           int64
-	muProjects       sync.RWMutex
-	muGroups         sync.RWMutex
+	// protections, when not nil, has the pushes overwrite and delete the
+	// protected branches (see --overwrite-protected-branches).
+	protections  *openedProtections
+	Projects     map[string]*gitlab.Project
+	Groups       map[string]*gitlab.Group
+	Role         string
+	InstanceSize string
+	discovery    discoveryState
+	UserID       int64
+	muProjects   sync.RWMutex
+	muGroups     sync.RWMutex
 	// muEnsureGroups serializes the creation of missing parent groups (see EnsureParentNamespaceID).
 	muEnsureGroups      sync.Mutex
 	PullMirrorAvailable bool

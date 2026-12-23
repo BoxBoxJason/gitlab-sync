@@ -72,7 +72,8 @@ type outcome struct {
 type world struct {
 	env *environment
 	// branches are the branches of each source project, in creation order.
-	branches map[string][]string
+	branches    map[string][]string
+	protections map[string]string // the branch protections of the destination projects, as a step recorded them
 	// groups are the IDs of the groups of the scenario, by full path.
 	groups map[string]int64
 	// collector receives the metrics of the scenarios about them.

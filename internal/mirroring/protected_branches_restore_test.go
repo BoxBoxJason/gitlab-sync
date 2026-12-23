@@ -1,0 +1,65 @@
+package mirroring
+
+import (
+	"errors"
+	"os"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+)
+
+// TestRestoreOnSignal checks that a signal restores the opened rules before the exit, and that none opens afterwards.
+func TestRestoreOnSignal(t *testing.T) { //nolint:paralleltest // signals the test process and reports to the process-wide tally
+	served, instance := serveProtectedProject(t, map[string]bool{"main": false, "dev": false})
+	exited := make(chan int, 1)
+
+	stop := instance.protections.restoreOnSignal(func(code int) { exited <- code })
+	defer stop()
+
+	err := instance.protections.open(testProject, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	process, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = process.Signal(syscall.SIGTERM)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case code := <-exited:
+		if want := signalExitBase + int(syscall.SIGTERM); code != want {
+			t.Errorf("exit code = %d, want %d", code, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the signal did not end the run")
+	}
+
+	err = instance.protections.open(testProject, "dev")
+	if !errors.Is(err, errInterrupted) {
+		t.Errorf("open() after the signal = %v, want %v", err, errInterrupted)
+	}
+
+	served.check(t, []string{"main true", "main false"}, map[string]bool{"main": false, "dev": false})
+}
+
+func TestOverwriteProtectedBranches(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ asked, pullMirror, want bool }{{false, false, false}, {true, false, true}, {true, true, false}} {
+		instance := &GitlabInstance{PullMirrorAvailable: tt.pullMirror}
+
+		instance.overwriteProtectedBranches(&mirrorcfg.ParserArgs{OverwriteProtectedBranches: tt.asked})()
+
+		if got := instance.protections != nil; got != tt.want {
+			t.Errorf("asked %t with pull mirroring %t: protections kept = %t, want %t", tt.asked, tt.pullMirror, got, tt.want)
+		}
+	}
+}

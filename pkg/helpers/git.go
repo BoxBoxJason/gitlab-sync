@@ -56,6 +56,9 @@ const (
 
 // MirrorPushOptions tunes the push of a mirroring run.
 type MirrorPushOptions struct {
+	// Gate, when not nil, has the destination accept the branches the push
+	// overwrites or deletes (see BranchGate).
+	Gate BranchGate
 	// SkipPipelines asks the destination GitLab not to run CI/CD (pipelines and
 	// CI integrations) for the branches and tags the push updates.
 	SkipPipelines bool
@@ -181,6 +184,7 @@ func reportUpToDate(destinationURL string) {
 // was cloned or fetched. pushOptions also decides the push options it carries
 // (see MirrorPushOptions.gitOptions). A repo without any branch or tag is
 // refused: mirroring an emptied source would delete the destination ones.
+// The push goes through pushOptions.Gate, when there is one.
 //
 //proof:git/emptied-source-is-never-mirrored
 func pushMirror(repo *git.Repository, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
@@ -196,6 +200,13 @@ func pushMirror(repo *git.Repository, gitDir, destinationURL string, pushAuth tr
 		URLs: []string{destinationURL},
 	})
 
+	return pushOptions.pushThroughGate(repo, remote, pushAuth, func() error {
+		return pushHeldRefs(repo, remote, gitDir, destinationURL, pushAuth, pushOptions)
+	})
+}
+
+// pushHeldRefs runs the push of pushMirror, and records it in the run statistics.
+func pushHeldRefs(repo *git.Repository, remote *git.Remote, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
 	refSpecs, err := pushOptions.refSpecs(repo, remote, pushAuth)
 	if err != nil {
 		return err

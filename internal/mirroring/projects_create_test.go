@@ -3,8 +3,6 @@ package mirroring
 import (
 	"testing"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
-
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
@@ -147,38 +145,6 @@ func TestCreateProjects(t *testing.T) { //nolint:paralleltest // asserts on the 
 		}
 		if len(destinationGitlabInstance.Projects) == 0 {
 			t.Error("Expected projects to be created, but none were found")
-		}
-	})
-}
-
-func TestAddProjectToCICDCatalog(t *testing.T) {
-	t.Parallel()
-
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
-	t.Run("Add Project to CI/CD Catalog", func(t *testing.T) {
-		t.Parallel()
-
-		err := gitlabInstance.AddProjectToCICDCatalog(testProject)
-		if err != nil {
-			t.Errorf("Unexpected error when adding project to CI/CD catalog: %v", err)
-		}
-	})
-
-	t.Run("Skip Add Project to CI/CD Catalog when already enabled", func(t *testing.T) {
-		t.Parallel()
-
-		// This project ID has no registered endpoint on the test server, so an
-		// unexpected error here would reveal that the skip check failed to
-		// prevent the API call.
-		alreadyEnabledProject := &gitlab.Project{
-			ID:                 999999,
-			PathWithNamespace:  "test/group/unregistered-project",
-			CICDCatalogEnabled: true,
-		}
-
-		err := gitlabInstance.AddProjectToCICDCatalog(alreadyEnabledProject)
-		if err != nil {
-			t.Errorf("Unexpected error when project is already in the CI/CD catalog: %v", err)
 		}
 	})
 }

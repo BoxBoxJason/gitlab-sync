@@ -13,7 +13,7 @@ Allowed options are:
 | Option | Description |
 | -------- | ------------- |
 | `destination_path` | The path to the project / group on the destination GitLab instance. |
-| `ci_cd_catalog` | Whether to add the project to the CI/CD catalog. ⚠️ Requires GitLab 19.3+ on the destination instance, since it relies on the `cicd_catalog_enabled` project API field introduced in that version. |
+| `ci_cd_catalog` | Whether the project is in the CI/CD catalog of the destination (default: `false`). ⚠️ When it is `false` or unset, a destination project that is in the catalog is **removed** from it, even if it was added by hand. Adding or removing a project requires the Owner role on it: without that role, the project is reported as failed, except for a removal with the option unset, which only logs a warning and leaves the project in the catalog. Adding a project requires GitLab 19.3+ on the destination instance, since it relies on the `cicd_catalog_enabled` project API field introduced in that version. |
 | `mirror_issues` | Whether to copy issues from the source project to the destination project. |
 | `visibility` | The visibility level of the project on the destination GitLab instance. Can be `public`, `internal`, or `private` (default: the visibility of the source project / group). |
 | `mirror_trigger_builds` | Whether to trigger builds on the destination project when a push is made to the source project (default: `false`). On a freemium destination, `false` makes gitlab-sync push with push options that keep the synchronization from running CI (see [Freemium destinations]({{< relref "freemium" >}})). ⚠️ Earlier versions of gitlab-sync always started pipelines on freemium destinations: set it to `true` to keep that behaviour. |

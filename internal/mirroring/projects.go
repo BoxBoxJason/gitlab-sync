@@ -13,7 +13,7 @@ import (
 
 const (
 	projectsPerPage         = 100
-	updateProjectBaseTasks  = 2
+	updateProjectBaseTasks  = 3
 	projectOwnerAccessLevel = 50
 )
 
@@ -174,44 +174,6 @@ func (g *GitlabInstance) CopyProjectAvatar(destinationGitlabInstance *GitlabInst
 	_, _, err = destinationGitlabInstance.Gitlab.Projects.UploadAvatar(destinationProject.ID, sourceProjectAvatar, fmt.Sprintf("avatar-%d.png", time.Now().Unix()))
 	if err != nil {
 		return fmt.Errorf("failed to upload avatar for project %s: %w", destinationProject.HTTPURLToRepo, err)
-	}
-
-	return nil
-}
-
-// AddProjectToCICDCatalog enables the CI/CD catalog resource for the project in the destination GitLab instance.
-// It skips the API call if the project is already registered as a CI/CD catalog resource.
-// Requires GitLab 19.3+ on the destination instance, since it relies on the "cicd_catalog_enabled" project API field introduced in that version.
-func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error {
-	if project.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
-
-		return nil
-	}
-
-	// The REST project listings do not tell whether a project is in the catalog,
-	// only getting it does; the GraphQL discovery does. When getting it fails, the
-	// edit below is attempted anyway.
-	if g.discovery.withGraphQL {
-		return g.enableCICDCatalog(project)
-	}
-
-	current, _, getErr := g.Gitlab.Projects.GetProject(project.ID, nil)
-	if getErr == nil && current.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
-
-		return nil
-	}
-
-	return g.enableCICDCatalog(project)
-}
-
-func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
-	zap.L().Debug("Adding project to CI/CD catalog", zap.String("project", project.HTTPURLToRepo))
-
-	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: new(true)})
-	if err != nil {
-		return fmt.Errorf("failed to add project %s to CI/CD catalog: %w", project.PathWithNamespace, err)
 	}
 
 	return nil

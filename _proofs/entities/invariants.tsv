@@ -1,3 +1,6 @@
 # id	status	file	function	hash	statement
 prefetch-shortcut	proven	internal/mirroring/prefetch.go	entitiesInSync	00f8f4759e69a2e4	True exactly when the full mirroring would create nothing.
 closed-issues-converge	proven	internal/mirroring/issues.go	issuesToClose	0dde48c05be3a9f6	An open copy of a closed issue is closed by the next run, and no copy of an open issue is.
+catalog-converges	proven	internal/mirroring/projects_catalog.go	SyncCICDCatalog	2192556aebea4667	A project ends up in the CI/CD catalog exactly when ci_cd_catalog is on, and is only edited when its state differs or is unknown.
+catalog-converges	proven	internal/mirroring/projects_catalog.go	cicdCatalogState	9335ffe27d39ab55	A catalog state reported as known is the one of the destination.
+catalog-settles-before-releases	model-checked	internal/mirroring/projects_update.go	UpdateProjectFromSource	bea690d7c08f9999	The releases are mirrored once the catalog request returned (3 tasks).

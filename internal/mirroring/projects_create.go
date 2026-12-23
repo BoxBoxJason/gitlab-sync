@@ -107,6 +107,8 @@ func (g *GitlabInstance) CreateProject(sourceProjectPath string, projectCreation
 // CreateProjectFromSource creates a GitLab project in the destination GitLab instance based on the source project.
 // It sets the project name, path, default branch, description, and visibility based on the source project.
 // The function also handles the setting of the namespace ID for the project.
+// The CI/CD catalog state is not part of the request, where GitLab only accepts it from an Owner of the namespace:
+// a new project is not in the catalog, and SyncCICDCatalog adds it.
 // It returns the created project or an error if the creation fails.
 func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) (*gitlab.Project, error) {
 	// Define the API call logic.
@@ -158,7 +160,7 @@ func (g *GitlabInstance) CreateProjectFromSource(sourceProject *gitlab.Project, 
 	return destinationProject, nil
 }
 
-// enqueueOptionalProjectTasks enqueues optional tasks related to project creation, such as adding the project to the CI/CD catalog and mirroring issues.
+// enqueueOptionalProjectTasks enqueues optional tasks related to project creation, such as mirroring issues.
 // It uses goroutines to perform these tasks concurrently and a wait group to wait for their completion.
 func enqueueOptionalProjectTasks(
 	destinationGitlabInstance *GitlabInstance,
@@ -167,18 +169,7 @@ func enqueueOptionalProjectTasks(
 	destinationProject *gitlab.Project,
 	copyOptions *mirrorcfg.MirroringOptions,
 	waitGroup *sync.WaitGroup,
-	failures *taskFailures,
 ) {
-	if helpers.Deref(copyOptions.CICDCatalog, false) {
-		waitGroup.Add(1)
-
-		go func(project *gitlab.Project) {
-			defer waitGroup.Done()
-
-			failures.Report(destinationGitlabInstance.AddProjectToCICDCatalog(project))
-		}(destinationProject)
-	}
-
 	if helpers.Deref(copyOptions.MirrorIssues, false) {
 		waitGroup.Add(1)
 

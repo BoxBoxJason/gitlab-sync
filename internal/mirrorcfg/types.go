@@ -60,7 +60,8 @@ type ParserArgs struct {
 // MirroringOptions defines how a project or group should be mirrored
 // to the destination GitLab instance
 // - destination_url: the URL of the destination GitLab instance
-// - ci_cd_catalog: whether to add the project to the CI/CD catalog. Requires GitLab 19.3+ on the destination instance.
+// - ci_cd_catalog: whether the project is in the CI/CD catalog, from which it is removed otherwise (default: false).
+// Adding a project requires GitLab 19.3+ on the destination instance.
 // - issues: whether to mirror the issues.
 // - mirror_release_assets: whether to mirror the release asset links (and the files
 // they point to on the source instance). Only used when mirror_releases is enabled.
@@ -90,6 +91,12 @@ func (o *MirroringOptions) TriggerBuilds() bool {
 // exact copy of the source.
 func (o *MirroringOptions) PruneStaleRefs() bool {
 	return o == nil || o.PruneDestinationRefs == nil || *o.PruneDestinationRefs
+}
+
+// InCICDCatalog reports whether the destination project must be in the CI/CD catalog
+// (ci_cd_catalog). An unset option, or no options at all, counts as disabled.
+func (o *MirroringOptions) InCICDCatalog() bool {
+	return o != nil && o.CICDCatalog != nil && *o.CICDCatalog
 }
 
 // MirrorMapping defines the mapping of projects and groups

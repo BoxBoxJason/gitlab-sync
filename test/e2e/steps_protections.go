@@ -5,6 +5,7 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/cucumber/godog"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -16,7 +17,8 @@ func (s *steps) registerProtectionSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the branch protections of the destination project "([^"]+)" have not changed$`, s.sameProtections)
 }
 
-// protect adds a branch protection rule that refuses force pushes.
+// protect adds a branch protection rule that refuses force pushes. The rule GitLab
+// may have added by itself for the default branch is kept as it is.
 func (s *steps) protect(name, rule, pushers string) error {
 	levels := map[string]gitlab.AccessLevelValue{
 		"developers":  gitlab.DeveloperPermissions,
@@ -25,11 +27,15 @@ func (s *steps) protect(name, rule, pushers string) error {
 	}
 	fullPath := s.w.fullPath(roleDestination, name)
 
-	_, _, err := s.w.env.client.ProtectedBranches.ProtectRepositoryBranches(fullPath, &gitlab.ProtectRepositoryBranchesOptions{
+	_, response, err := s.w.env.client.ProtectedBranches.ProtectRepositoryBranches(fullPath, &gitlab.ProtectRepositoryBranchesOptions{
 		Name:             &rule,
 		PushAccessLevel:  new(levels[pushers]),
 		MergeAccessLevel: new(gitlab.DeveloperPermissions),
 	})
+	if response != nil && response.StatusCode == http.StatusConflict {
+		return nil
+	}
+
 	if err != nil {
 		return fmt.Errorf("protect %s of %s: %w", rule, fullPath, err)
 	}

@@ -9,7 +9,7 @@ Feature: --overwrite-protected-branches
     And the source project "team/app" has a commit on "release/1"
     And the source project "team/app" has the tag "v1" on "main"
     And the destination has the project "mirror/app" with a commit on "main"
-    And the destination project "mirror/app" has a protected default branch
+    And the destination project "mirror/app" protects "main", where maintainers can push
     And the mirror mapping:
       """
       {"projects": {"{source}/team/app": {"destination_path": "{destination}/mirror/app"}}}
@@ -46,8 +46,9 @@ Feature: --overwrite-protected-branches
   @observed
   Scenario: a push that rewrites nothing leaves the protections alone
     When I run gitlab-sync with "--overwrite-protected-branches"
-    And the source project "team/app" has a commit on "main"
+    Then the destination received 2 PATCH requests on "/api/v4/projects/*/protected_branches/main"
+    When the source project "team/app" has a commit on "main"
     And I run gitlab-sync with "--overwrite-protected-branches"
     Then the exit code is 0
     And the destination project "mirror/app" has the same refs as the source project "team/app"
-    And the destination received 2 PATCH requests on "/api/v4/projects/*/protected_branches/main"
+    And the destination received no PATCH request on "/api/v4/projects/*/protected_branches/main"

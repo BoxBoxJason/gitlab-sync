@@ -186,6 +186,12 @@ func (p *proxy) serve(next http.Handler, writer http.ResponseWriter, incoming *h
 	}()
 
 	if status, failed := p.failure(record); failed {
+		// Read the body, for the journal to hold it.
+		_, err := io.Copy(io.Discard, incoming.Body)
+		if err != nil {
+			status = http.StatusBadRequest
+		}
+
 		http.Error(counting, fmt.Sprintf(`{"message":"%d injected by the test proxy"}`, status), status)
 	} else {
 		next.ServeHTTP(counting, incoming)

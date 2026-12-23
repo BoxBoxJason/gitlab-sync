@@ -2,6 +2,7 @@ package mirroring
 
 import (
 	"errors"
+	"net/http"
 	"os"
 	"syscall"
 	"testing"
@@ -48,6 +49,34 @@ func TestRestoreOnSignal(t *testing.T) { //nolint:paralleltest // signals the te
 	}
 
 	served.check(t, []string{"main true", "main false"}, map[string]bool{"main": false, "dev": false})
+}
+
+// TestOpenRefusedAfterRetry checks that a rule opened by an attempt without a clear answer is restored when the retry is
+// refused.
+func TestOpenRefusedAfterRetry(t *testing.T) {
+	t.Parallel()
+
+	served, instance := serveProtectedProject(t, map[string]bool{"main": false})
+	served.answers["main true"] = []int{http.StatusBadGateway, http.StatusForbidden}
+
+	retrying, err := NewGitlabInstance(&GitlabInstanceOpts{GitlabURL: instance.Gitlab.BaseURL().String(), GitlabToken: "test-token", Role: RoleDestination, MaxRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	instance.protections.destination = retrying
+
+	err = instance.protections.open(testProject, "main")
+	if err == nil {
+		t.Error("open() succeeded, want the refusal")
+	}
+
+	err = instance.protections.restoreProject(testProject)
+	if err != nil {
+		t.Errorf("restoreProject() error = %v", err)
+	}
+
+	served.check(t, []string{"main true", "main true", "main false"}, map[string]bool{"main": false})
 }
 
 func TestOverwriteProtectedBranches(t *testing.T) {

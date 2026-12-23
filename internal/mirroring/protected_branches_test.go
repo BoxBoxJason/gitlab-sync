@@ -58,6 +58,19 @@ func serveProtectedProject(t *testing.T, rules map[string]bool) (*protectedProje
 
 		writeJSONResponse(w, http.StatusOK, fmt.Sprintf(`[{"name": %q, "allow_force_push": %t}]`, names[page-1], served.rules[names[page-1]]))
 	})
+	mux.HandleFunc("GET "+prefix+"/protected_branches/{rule}", func(w http.ResponseWriter, r *http.Request) {
+		served.mu.Lock()
+		defer served.mu.Unlock()
+
+		allowed, known := served.rules[r.PathValue("rule")]
+		if !known {
+			writeJSONResponse(w, http.StatusNotFound, `{"message": "404 Not found"}`)
+
+			return
+		}
+
+		writeJSONResponse(w, http.StatusOK, fmt.Sprintf(`{"name": %q, "allow_force_push": %t}`, r.PathValue("rule"), allowed))
+	})
 	mux.HandleFunc("PATCH "+prefix+"/protected_branches/{rule}", func(w http.ResponseWriter, r *http.Request) {
 		served.mu.Lock()
 		defer served.mu.Unlock()
@@ -153,6 +166,7 @@ func TestBranchGate(t *testing.T) {
 		rewrites       helpers.BranchRewrites
 		opening        []string
 		restoring      []string
+		withheld       []string
 		wantErr        bool
 		wantRestoreErr bool
 	}{
@@ -192,14 +206,22 @@ func TestBranchGate(t *testing.T) {
 			name:     "stale protected branch",
 			rules:    map[string]bool{"old/*": false},
 			rewrites: helpers.BranchRewrites{Deleted: []string{"old/1", "other"}},
-			opening:  []string{"delete old/1"},
+			withheld: []string{"old/1"},
+		},
+		{
+			name:     "only the blocking branch deleted before the push",
+			rules:    map[string]bool{"old": false, "release": false},
+			rewrites: helpers.BranchRewrites{Deleted: []string{"old", "release", "topic"}, Blocking: []string{"release", "topic"}},
+			opening:  []string{"delete release"},
+			withheld: []string{"old"},
 		},
 		{
 			name:     "nothing deleted when a branch cannot be opened",
 			rules:    map[string]bool{"main": false, "old": false},
 			answers:  map[string][]int{"main true": {http.StatusForbidden}},
-			rewrites: helpers.BranchRewrites{Overwritten: []string{"main"}, Deleted: []string{"old"}},
+			rewrites: helpers.BranchRewrites{Overwritten: []string{"main"}, Deleted: []string{"old"}, Blocking: []string{"old"}},
 			opening:  []string{"main true"},
+			withheld: []string{"old"},
 			wantErr:  true,
 		},
 		{
@@ -232,9 +254,13 @@ func TestBranchGate(t *testing.T) {
 
 			gate := &branchGate{destination: instance, project: testProject}
 
-			err := gate.Open(tt.rewrites)
+			withheld, err := gate.Open(tt.rewrites)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Open() error = %v, want an error: %t", err, tt.wantErr)
+			}
+
+			if !slices.Equal(withheld, tt.withheld) {
+				t.Errorf("withheld = %v, want %v", withheld, tt.withheld)
 			}
 
 			err = gate.Restore()
@@ -253,4 +279,18 @@ func TestBranchGate(t *testing.T) {
 			served.check(t, slices.Concat(tt.opening, tt.restoring), before)
 		})
 	}
+}
+
+func TestBranchGateDelete(t *testing.T) {
+	t.Parallel()
+
+	served, instance := serveProtectedProject(t, map[string]bool{"old/*": false})
+	gate := &branchGate{destination: instance, project: testProject}
+
+	err := gate.Delete([]string{"old/1", "old/2"})
+	if err != nil {
+		t.Errorf("Delete() error = %v", err)
+	}
+
+	served.check(t, []string{"delete old/1", "delete old/2"}, map[string]bool{"old/*": false})
 }

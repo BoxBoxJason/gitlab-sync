@@ -36,12 +36,29 @@ Feature: --overwrite-protected-branches
   Scenario: the protections are restored when GitLab refuses the push
     Given the destination project "mirror/app" has a commit on "release/1"
     And the destination project "mirror/app" protects "release/1", where no one can push
+    And the destination project "mirror/app" has a commit on "stale"
+    And the destination project "mirror/app" protects "stale", where maintainers can push
     And the branch protections of the destination project "mirror/app" are known
     When I run gitlab-sync with "--overwrite-protected-branches"
     Then the exit code is not 0
     And the output matches "failed to mirror project repository {source}/team/app"
     And the destination project "mirror/app" contains no ref "refs/tags/v1"
+    And the destination project "mirror/app" contains the ref "refs/heads/stale"
     And the branch protections of the destination project "mirror/app" have not changed
+
+  Scenario Outline: a stale protected branch whose name conflicts with a new branch (<engine>)
+    Given the destination project "mirror/app" has a commit on "release"
+    And the destination project "mirror/app" protects "release", where maintainers can push
+    And the branch protections of the destination project "mirror/app" are known
+    When I run gitlab-sync with "--overwrite-protected-branches --git-engine <engine>"
+    Then the exit code is 0
+    And the destination project "mirror/app" has the same refs as the source project "team/app"
+    And the branch protections of the destination project "mirror/app" have not changed
+
+    Examples:
+      | engine |
+      | native |
+      | go-git |
 
   @observed
   Scenario: a push that rewrites nothing leaves the protections alone

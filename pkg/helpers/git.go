@@ -200,14 +200,15 @@ func pushMirror(repo *git.Repository, gitDir, destinationURL string, pushAuth tr
 		URLs: []string{destinationURL},
 	})
 
-	return pushOptions.pushThroughGate(repo, remote, pushAuth, func() error {
-		return pushHeldRefs(repo, remote, gitDir, destinationURL, pushAuth, pushOptions)
+	return pushOptions.pushThroughGate(repo, remote, pushAuth, func(withheld []string) error {
+		return pushHeldRefs(repo, remote, gitDir, destinationURL, pushAuth, pushOptions, withheld)
 	})
 }
 
 // pushHeldRefs runs the push of pushMirror, and records it in the run statistics.
-func pushHeldRefs(repo *git.Repository, remote *git.Remote, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions) error {
-	refSpecs, err := pushOptions.refSpecs(repo, remote, pushAuth)
+// It does not delete the withheld branches.
+func pushHeldRefs(repo *git.Repository, remote *git.Remote, gitDir, destinationURL string, pushAuth transport.AuthMethod, pushOptions MirrorPushOptions, withheld []string) error {
+	refSpecs, err := pushOptions.refSpecs(repo, remote, pushAuth, withheld)
 	if err != nil {
 		return err
 	}

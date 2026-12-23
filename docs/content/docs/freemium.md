@@ -28,12 +28,12 @@ GitLab refuses a push that rewrites the history of a protected branch, or delete
 With `--overwrite-protected-branches` (`GITLAB_SYNC_OVERWRITE_PROTECTED_BRANCHES=true`), gitlab-sync handles these branches itself:
 
 - **Overwritten branches:** *Allowed to force push* is turned on for the protection rule of the branch, and off again once the push is over, even when it failed. Nothing else in the rule changes, and rules that already allow force pushes are left alone. A wildcard rule (`release/*`) is open for all its branches in the meantime.
-- **Deleted branches:** they are deleted through the API right before the push. Their protection rule stays. None is deleted with `prune_destination_refs: false`.
+- **Deleted branches:** they are deleted through the API once GitLab accepted the push. One whose name conflicts with a new branch (`release` and `release/1`) is deleted right before the push instead, and stays deleted if GitLab then refuses the push. Their protection rule stays. None is deleted with `prune_destination_refs: false`.
 
 A push that only adds commits to protected branches changes no rule.
 
 - The destination token needs the Maintainer role on the project, and must be allowed to push to the branch: a rule set to *No one* still refuses the push.
-- An interrupted run (`Ctrl+C`, `SIGTERM`) restores the rules before it stops. A run that is killed (`SIGKILL`, a second signal) cannot: turn *Allowed to force push* off by hand, later runs take it for the setting of the rule.
+- An interrupted run (`Ctrl+C`, `SIGTERM`, `SIGHUP`) restores the rules before it stops. A run that is killed (`SIGKILL`, a second signal) cannot: turn *Allowed to force push* off by hand, later runs take it for the setting of the rule.
 - A rule that could not be restored is reported as a blocking error naming the project and the rule.
 
 ## Git engines

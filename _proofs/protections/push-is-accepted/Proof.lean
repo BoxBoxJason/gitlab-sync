@@ -165,7 +165,7 @@ theorem push_is_accepted (force : Rule → Bool) (branches : List Branch) (b : B
     simp only [openAll, split, List.foldl_append, List.foldl_cons]
     exact keep after _ (open_accepts _ b can)
 
-/- `deleteProtected` deletes the protected ones first, so the push lists the others. -/
+/- The push leaves out what `protectedAmong` returns, so it lists the others. -/
 omit [DecidableEq Rule] in
 theorem no_protected_deletion_is_pushed (deleted : List Branch) (b : Branch)
     (pushed : b ∈ deleted.filter (fun b => !rules.any (covers · b))) :

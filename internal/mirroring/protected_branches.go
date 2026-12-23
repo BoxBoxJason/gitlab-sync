@@ -22,22 +22,32 @@ type branchGate struct {
 	project     *gitlab.Project
 }
 
-// Open allows force pushes on the protected branches the push overwrites, then deletes the protected branches the
-// push would delete, which GitLab only accepts through its API. Nothing is deleted when a branch could not be opened.
-func (b *branchGate) Open(rewrites helpers.BranchRewrites) error {
+// Open allows force pushes on the protected branches the push overwrites, then deletes the protected branches that
+// block it. It returns the other protected branches to delete: GitLab refuses a push that deletes one. Nothing is
+// deleted when a branch could not be opened.
+func (b *branchGate) Open(rewrites helpers.BranchRewrites) ([]string, error) {
 	rules, err := b.destination.fetchProtectedBranches(b.project)
 	if err != nil {
-		return err
+		return nil, err
 	}
+
+	withheld := protectedAmong(rules, rewrites.Deleted)
 
 	err = openRules(rules, rewrites.Overwritten, func(rule *gitlab.ProtectedBranch) error {
 		return b.destination.protections.open(b.project, rule.Name)
 	})
 	if err != nil {
-		return err
+		return withheld, err
 	}
 
-	return b.deleteProtected(rules, rewrites.Deleted)
+	blocking := protectedAmong(rules, rewrites.Blocking)
+
+	err = b.Delete(blocking)
+	if err != nil {
+		return withheld, err
+	}
+
+	return slices.DeleteFunc(withheld, func(branch string) bool { return slices.Contains(blocking, branch) }), nil
 }
 
 // Restore disallows force pushes again on the branches Open allowed them on. It fails with a blocking error.
@@ -45,17 +55,11 @@ func (b *branchGate) Restore() error {
 	return b.destination.protections.restoreProject(b.project)
 }
 
-// deleteProtected deletes the branches that rules protect. The rules themselves are left in place.
-//
-//proof:protections/push-is-accepted
-func (b *branchGate) deleteProtected(rules []*gitlab.ProtectedBranch, branches []string) error {
+// Delete deletes protected branches through the API. The rules protecting them are left in place.
+func (b *branchGate) Delete(branches []string) error {
 	var errs []error
 
 	for _, branch := range branches {
-		if len(matchingRules(rules, branch)) == 0 {
-			continue
-		}
-
 		zap.L().Info("Deleting a protected branch the source no longer has", zap.String("project", b.project.PathWithNamespace), zap.String("branch", branch))
 
 		_, err := b.destination.Gitlab.Branches.DeleteBranch(b.project.ID, branch)
@@ -65,6 +69,21 @@ func (b *branchGate) deleteProtected(rules []*gitlab.ProtectedBranch, branches [
 	}
 
 	return errors.Join(errs...)
+}
+
+// protectedAmong returns the branches that rules protect.
+//
+//proof:protections/push-is-accepted
+func protectedAmong(rules []*gitlab.ProtectedBranch, branches []string) []string {
+	var protected []string
+
+	for _, branch := range branches {
+		if len(matchingRules(rules, branch)) > 0 {
+			protected = append(protected, branch)
+		}
+	}
+
+	return protected
 }
 
 // fetchProtectedBranches lists the branch protection rules of a project.

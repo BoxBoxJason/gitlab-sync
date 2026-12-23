@@ -17,16 +17,23 @@ var errGate = errors.New("gate error")
 
 // fakeGate records the calls of a push, and the refs of the destination when it was restored.
 type fakeGate struct {
-	openErr, restoreErr error
-	onRestore           func()
-	opened              []BranchRewrites
-	restored            int
+	openErr, restoreErr, deleteErr error
+	onRestore                      func()
+	opened                         []BranchRewrites
+	withheld, deleted              []string
+	restored                       int
 }
 
-func (g *fakeGate) Open(rewrites BranchRewrites) error {
+func (g *fakeGate) Open(rewrites BranchRewrites) ([]string, error) {
 	g.opened = append(g.opened, rewrites)
 
-	return g.openErr
+	return g.withheld, g.openErr
+}
+
+func (g *fakeGate) Delete(branches []string) error {
+	g.deleted = append(g.deleted, branches...)
+
+	return g.deleteErr
 }
 
 func (g *fakeGate) Restore() error {
@@ -112,6 +119,9 @@ func TestMirrorRepoOpensGate(t *testing.T) {
 			divergeRepos(t, sourceDir, destinationDir)
 
 			gate := &fakeGate{onRestore: func() { assertRef(t, destinationDir, "refs/heads/new", true) }}
+			if !keep {
+				gate.withheld = []string{"stale/one"}
+			}
 
 			err := MirrorRepo(nil, fileScheme+sourceDir, fileScheme+destinationDir, nil, nil, MirrorPushOptions{Gate: gate, KeepStaleRefs: keep}, nil)
 			if err != nil {
@@ -135,6 +145,14 @@ func TestMirrorRepoOpensGate(t *testing.T) {
 			if got := gate.opened[0].Deleted; !slices.Equal(got, want) {
 				t.Errorf("deleted = %v, want %v", got, want)
 			}
+
+			// The push leaves the withheld branch to the gate, and still deletes the other stale refs.
+			if !slices.Equal(gate.deleted, want) {
+				t.Errorf("deleted through the gate = %v, want %v", gate.deleted, want)
+			}
+
+			assertRef(t, destinationDir, "refs/heads/stale/one", true)
+			assertRef(t, destinationDir, "refs/tags/stale-tag", keep)
 		})
 	}
 }
@@ -183,10 +201,10 @@ func TestMirrorRepoLeavesGateClosed(t *testing.T) {
 func TestPushThroughGateErrors(t *testing.T) {
 	t.Parallel()
 
-	errPush, errRestore := errors.New("push error"), errors.New("restore error")
+	errPush, errRestore, errDelete := errors.New("push error"), errors.New("restore error"), errors.New("delete error")
 
 	tests := []struct {
-		open, push, restore      error
+		open, push, restore, del error
 		name                     string
 		wantOpen, wantPushReport bool
 	}{
@@ -194,6 +212,7 @@ func TestPushThroughGateErrors(t *testing.T) {
 		{name: "opening and push fail", open: errGate, push: errPush, wantOpen: true, wantPushReport: true},
 		{name: "opening fails, the push does not", open: errGate},
 		{name: "restoring fails", restore: errRestore},
+		{name: "deleting fails", del: errDelete},
 		{name: "everything fails", open: errGate, push: errPush, restore: errRestore, wantOpen: true, wantPushReport: true},
 	}
 
@@ -214,16 +233,40 @@ func TestPushThroughGateErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			gate := &fakeGate{openErr: tt.open, restoreErr: tt.restore}
-			err = MirrorPushOptions{Gate: gate}.pushThroughGate(source, remote, nil, func() error { return tt.push })
+			gate := &fakeGate{openErr: tt.open, restoreErr: tt.restore, deleteErr: tt.del, withheld: []string{"stale/one"}}
+			err = MirrorPushOptions{Gate: gate}.pushThroughGate(source, remote, nil, func([]string) error { return tt.push })
 
 			if gate.restored != 1 {
 				t.Errorf("restored %d times, want once", gate.restored)
 			}
 
-			if errors.Is(err, errGate) != tt.wantOpen || errors.Is(err, errPush) != tt.wantPushReport || errors.Is(err, errRestore) != (tt.restore != nil) {
+			if deleted := len(gate.deleted) > 0; deleted != (tt.push == nil) {
+				t.Errorf("withheld branches deleted: %t, with the push error %v", deleted, tt.push)
+			}
+
+			if errors.Is(err, errGate) != tt.wantOpen || errors.Is(err, errPush) != tt.wantPushReport || errors.Is(err, errRestore) != (tt.restore != nil) || errors.Is(err, errDelete) != (tt.del != nil) {
 				t.Errorf("unexpected error: %v", err)
 			}
 		})
+	}
+}
+
+func TestBlocksHeldRef(t *testing.T) {
+	t.Parallel()
+
+	held := map[plumbing.ReferenceName]struct{}{"refs/heads/release/1": {}, "refs/heads/dev": {}, "refs/tags/v1": {}}
+	parents := parentNames(held)
+
+	for name, want := range map[plumbing.ReferenceName]bool{
+		"refs/heads/release":   true,
+		"refs/heads/dev/a/b":   true,
+		"refs/heads/release/2": false,
+		"refs/heads/rel":       false,
+		"refs/heads/dev2":      false,
+		"refs/heads/v1/a":      false,
+	} {
+		if got := blocksHeldRef(name, held, parents); got != want {
+			t.Errorf("blocksHeldRef(%s) = %t, want %t", name, got, want)
+		}
 	}
 }

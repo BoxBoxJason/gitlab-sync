@@ -51,7 +51,7 @@ func (g *GitlabInstance) overwriteProtectedBranches(args *mirrorcfg.ParserArgs) 
 }
 
 // open allows force pushes on the rule of a project, which must not allow them yet. The rule is left to restore unless
-// GitLab refused the change: a request without an answer may have been applied.
+// GitLab refused the change and the rule still refuses force pushes.
 //
 //proof:concurrency/no-deadlock
 //proof:protections/settings-are-restored
@@ -73,7 +73,7 @@ func (o *openedProtections) open(project *gitlab.Project, name string) error {
 		return nil
 	}
 
-	if refused(err) {
+	if refused(err) && o.refusesForcePush(rule) {
 		delete(o.rules, rule)
 	}
 
@@ -132,22 +132,42 @@ func (o *openedProtections) setForcePush(rule openedRule, allowed bool) error {
 	return err //nolint:wrapcheck // wrapped by the callers
 }
 
-// refused tells whether err is an answer of GitLab refusing a request, which then changed nothing.
+// refusesForcePush reads rule again and tells whether it does not allow force pushes. A rule the project does not have
+// allows none, and a rule that cannot be read may allow them.
+func (o *openedProtections) refusesForcePush(rule openedRule) bool {
+	current, _, err := o.destination.Gitlab.ProtectedBranches.GetProtectedBranch(rule.id, rule.name)
+	if err != nil {
+		return gitlab.StatusCode(err) == http.StatusNotFound
+	}
+
+	return !current.AllowForcePush
+}
+
+// refused tells whether err is an answer of GitLab refusing a request. An earlier attempt of the same request, retried
+// after a server error, may still have been applied.
 func refused(err error) bool {
 	status := gitlab.StatusCode(err)
 
 	return status != 0 && status < http.StatusInternalServerError
 }
 
-// restoreOnSignal has an interruption or termination signal restore the opened rules, then call exit. A second signal
-// stops the process at once. The function returned stops listening.
+// restoreOnSignal has an interruption, termination or hangup signal restore the opened rules, then call exit. A second
+// signal stops the process at once. A hangup the process ignores (nohup) stays ignored. The function returned stops
+// listening, once the handling of a signal already received is over.
 func (o *openedProtections) restoreOnSignal(exit func(code int)) func() {
 	signals := make(chan os.Signal, 1)
 	done := make(chan struct{})
+	finished := make(chan struct{})
 
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
+	if !signal.Ignored(syscall.SIGHUP) {
+		signal.Notify(signals, syscall.SIGHUP)
+	}
+
 	go func() {
+		defer close(finished)
+
 		select {
 		case received := <-signals:
 			signal.Stop(signals)
@@ -161,6 +181,7 @@ func (o *openedProtections) restoreOnSignal(exit func(code int)) func() {
 	return func() {
 		signal.Stop(signals)
 		close(done)
+		<-finished
 	}
 }
 

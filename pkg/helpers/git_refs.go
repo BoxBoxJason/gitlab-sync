@@ -15,24 +15,25 @@ import (
 
 // refSpecs returns the refspecs of a mirroring push of repo to remote: the ones of
 // mirrorPushRefSpecs, or with KeepStaleRefs only the updates (see pushableRefSpecs),
-// in which case the destination is not even listed.
-func (o MirrorPushOptions) refSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]config.RefSpec, error) {
+// in which case the destination is not even listed. The withheld branches are not deleted.
+func (o MirrorPushOptions) refSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, withheld []string) ([]config.RefSpec, error) {
 	if o.KeepStaleRefs {
 		return pushableRefSpecs(repo)
 	}
 
-	return mirrorPushRefSpecs(repo, remote, pushAuth)
+	return mirrorPushRefSpecs(repo, remote, pushAuth, withheld)
 }
 
 // mirrorPushRefSpecs builds the refspecs of a mirroring push: one forced
 // wildcard update per ref namespace held locally (see pushableRefSpecs), followed
-// by one explicit deletion per destination ref that no longer exists at the source.
+// by one explicit deletion per destination ref that no longer exists at the source,
+// except the withheld branches.
 //
 // The deletions are spelled out rather than left to PushOptions.Prune, which
 // go-git derives from the reversed refspec and therefore gets wrong for a
 // forced wildcard (see mirrorFetchRefSpec): it would ask the destination to
 // delete every ref, including the ones the very same push updates.
-func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]config.RefSpec, error) {
+func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, withheld []string) ([]config.RefSpec, error) {
 	refSpecs, err := pushableRefSpecs(repo)
 	if err != nil {
 		return nil, err
@@ -43,7 +44,16 @@ func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth trans
 		return nil, err
 	}
 
+	kept := make(map[plumbing.ReferenceName]struct{}, len(withheld))
+	for _, branch := range withheld {
+		kept[plumbing.NewBranchReferenceName(branch)] = struct{}{}
+	}
+
 	for _, name := range staleRefs {
+		if _, keep := kept[name]; keep {
+			continue
+		}
+
 		refSpecs = append(refSpecs, config.RefSpec(":"+name.String()))
 	}
 

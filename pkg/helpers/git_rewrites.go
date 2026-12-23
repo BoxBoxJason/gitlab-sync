@@ -3,6 +3,7 @@ package helpers
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -14,26 +15,32 @@ import (
 type BranchRewrites struct {
 	// Overwritten are the branches the push moves to a commit that does not descend from the current one.
 	Overwritten []string
-	// Deleted are the branches the push deletes.
+	// Deleted are the branches the source no longer has.
 	Deleted []string
+	// Blocking are the Deleted branches whose name keeps a source branch from being created, like "release" and "release/1".
+	Blocking []string
 }
 
 // BranchGate has the destination accept the branch rewrites of a push.
 type BranchGate interface {
-	// Open is called with the branches a push rewrites, before it. The push runs even when it fails.
-	Open(rewrites BranchRewrites) error //nolint:unused // the parameter of an interface method has no use
+	// Open is called with the branches a push rewrites, before it. It returns the deleted branches the push must leave
+	// to Delete. The push runs even when it fails.
+	Open(rewrites BranchRewrites) (withheld []string, err error) //nolint:unused // the parameter of an interface method has no use
 	// Restore undoes Open. It is called once the push is over, whether it succeeded
 	// or not, and even when Open failed.
 	Restore() error
+	// Delete deletes the branches Open withheld. It is called after Restore, only when the push succeeded.
+	Delete(branches []string) error //nolint:unused // the parameter of an interface method has no use
 }
 
 // pushThroughGate runs push with the gate of the options open when the push of repo to remote rewrites branches.
-// Without a gate, or without a rewritten branch, it only runs push.
+// Without a gate, or without a rewritten branch, it only runs push. push receives the stale branches it must not
+// delete: the gate deletes them once push succeeded.
 //
 //proof:protections/settings-are-restored
-func (o MirrorPushOptions) pushThroughGate(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, push func() error) error {
+func (o MirrorPushOptions) pushThroughGate(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, push func(withheld []string) error) error {
 	if o.Gate == nil {
-		return push()
+		return push(nil)
 	}
 
 	rewrites, err := o.branchRewrites(repo, remote, pushAuth)
@@ -42,17 +49,17 @@ func (o MirrorPushOptions) pushThroughGate(repo *git.Repository, remote *git.Rem
 	}
 
 	if len(rewrites.Overwritten) == 0 && len(rewrites.Deleted) == 0 {
-		return push()
+		return push(nil)
 	}
 
-	openErr := o.Gate.Open(rewrites)
+	withheld, openErr := o.Gate.Open(rewrites)
 
 	var restoreErr error
 
 	pushErr := func() error {
 		defer func() { restoreErr = o.Gate.Restore() }()
 
-		return push()
+		return push(withheld)
 	}()
 
 	if pushErr == nil && openErr != nil {
@@ -61,7 +68,12 @@ func (o MirrorPushOptions) pushThroughGate(repo *git.Repository, remote *git.Rem
 		openErr = nil
 	}
 
-	return errors.Join(pushErr, openErr, restoreErr)
+	var deleteErr error
+	if pushErr == nil && len(withheld) > 0 {
+		deleteErr = o.Gate.Delete(withheld)
+	}
+
+	return errors.Join(pushErr, openErr, restoreErr, deleteErr)
 }
 
 // branchRewrites lists the branches of remote that a mirroring push of repo rewrites.
@@ -87,13 +99,53 @@ func (o MirrorPushOptions) branchRewrites(repo *git.Repository, remote *git.Remo
 		return BranchRewrites{}, err
 	}
 
+	parents := parentNames(heldRefs)
+
 	for _, name := range staleRefs(destinationRefs, heldRefs) {
-		if name.IsBranch() {
-			rewrites.Deleted = append(rewrites.Deleted, name.Short())
+		if !name.IsBranch() {
+			continue
+		}
+
+		rewrites.Deleted = append(rewrites.Deleted, name.Short())
+
+		if blocksHeldRef(name, heldRefs, parents) {
+			rewrites.Blocking = append(rewrites.Blocking, name.Short())
 		}
 	}
 
 	return rewrites, nil
+}
+
+// parentNames returns every name that a ref of refs is nested under: "refs", "refs/heads" and "refs/heads/release"
+// for "refs/heads/release/1".
+func parentNames(refs map[plumbing.ReferenceName]struct{}) map[plumbing.ReferenceName]struct{} {
+	parents := make(map[plumbing.ReferenceName]struct{})
+
+	for name := range refs {
+		for index, char := range name {
+			if char == '/' {
+				parents[name[:index]] = struct{}{}
+			}
+		}
+	}
+
+	return parents
+}
+
+// blocksHeldRef tells whether a repository that has the ref name cannot have one of heldRefs, because one is nested
+// under the other. parents are the parentNames of heldRefs.
+func blocksHeldRef(name plumbing.ReferenceName, heldRefs, parents map[plumbing.ReferenceName]struct{}) bool {
+	if _, nested := parents[name]; nested {
+		return true
+	}
+
+	for index := strings.LastIndexByte(string(name), '/'); index > 0; index = strings.LastIndexByte(string(name[:index]), '/') {
+		if _, held := heldRefs[name[:index]]; held {
+			return true
+		}
+	}
+
+	return false
 }
 
 // overwrittenBranches lists the branches among destinationRefs that repo holds at a

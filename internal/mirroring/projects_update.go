@@ -36,12 +36,14 @@ func (t *taskFailures) Failed() bool {
 }
 
 // UpdateProjectFromSource updates the destination project with settings from the source project.
-// It enables the project mirror pull, copies the project avatar, and optionally adds the project to the CI/CD catalog.
+// It enables the project mirror pull, copies the project avatar, and adds the project to the CI/CD catalog or removes it.
 // It also mirrors releases if the option is set.
 // The function uses goroutines to perform these tasks concurrently and waits for all of them to finish.
 //
 // It returns false when one of the project's own tasks (git, attributes, avatar,
 // CI/CD catalog) failed. Releases and issues are counted as their own entities.
+//
+//proof:entities/catalog-settles-before-releases
 func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabInstance, sourceProject, destinationProject *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) bool {
 	// Immediately capture pointers in local variables to avoid any late overrides
 	srcProj := sourceProject
@@ -74,9 +76,15 @@ func (g *GitlabInstance) UpdateProjectFromSource(sourceGitlabInstance *GitlabIns
 		failures.Report(sourceGitlabInstance.CopyProjectAvatar(g, destinationProj, sourceProj))
 	}(srcProj, dstProj)
 
-	enqueueOptionalProjectTasks(g, sourceGitlabInstance, srcProj, dstProj, copyOptions, &waitGroup, &failures)
+	go func(destinationProj *gitlab.Project) {
+		defer waitGroup.Done()
 
-	// Wait for git duplication and the attribute/avatar/optional tasks to finish
+		failures.Report(g.SyncCICDCatalog(destinationProj, copyOptions))
+	}(dstProj)
+
+	enqueueOptionalProjectTasks(g, sourceGitlabInstance, srcProj, dstProj, copyOptions, &waitGroup)
+
+	// Wait for the attribute/avatar/catalog/optional tasks to finish
 	waitGroup.Wait()
 
 	// The tags of a repository still being imported are not there yet.

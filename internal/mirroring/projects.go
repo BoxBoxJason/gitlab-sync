@@ -13,7 +13,7 @@ import (
 
 const (
 	projectsPerPage         = 100
-	updateProjectBaseTasks  = 2
+	updateProjectBaseTasks  = 3
 	projectOwnerAccessLevel = 50
 )
 
@@ -179,42 +179,54 @@ func (g *GitlabInstance) CopyProjectAvatar(destinationGitlabInstance *GitlabInst
 	return nil
 }
 
-// AddProjectToCICDCatalog enables the CI/CD catalog resource for the project in the destination GitLab instance.
-// It skips the API call if the project is already registered as a CI/CD catalog resource.
-// Requires GitLab 19.3+ on the destination instance, since it relies on the "cicd_catalog_enabled" project API field introduced in that version.
-func (g *GitlabInstance) AddProjectToCICDCatalog(project *gitlab.Project) error {
-	if project.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
+// SyncCICDCatalog adds the destination project to the CI/CD catalog when ci_cd_catalog is on, and removes it otherwise.
+// It sends no edit when the project is known to be in the requested state already.
+// Adding a project requires GitLab 19.3+ on the destination instance. An older one does not report the
+// "cicd_catalog_enabled" project API field, which reads as a project that is not in the catalog.
+//
+//proof:entities/catalog-converges
+func (g *GitlabInstance) SyncCICDCatalog(project *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) error {
+	enabled := copyOptions.InCICDCatalog()
+
+	current := g.cicdCatalogState(project)
+	if current != nil && *current == enabled {
+		zap.L().Debug("Project CI/CD catalog state is already in sync, skipping", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
 		return nil
 	}
 
-	// The REST project listings do not tell whether a project is in the catalog,
-	// only getting it does; the GraphQL discovery does. When getting it fails, the
-	// edit below is attempted anyway.
-	if g.discovery.withGraphQL {
-		return g.enableCICDCatalog(project)
-	}
+	zap.L().Debug("Updating project CI/CD catalog state", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
-	current, _, getErr := g.Gitlab.Projects.GetProject(project.ID, nil)
-	if getErr == nil && current.CICDCatalogEnabled {
-		zap.L().Debug("Project is already part of the CI/CD catalog, skipping", zap.String("project", project.HTTPURLToRepo))
-
-		return nil
-	}
-
-	return g.enableCICDCatalog(project)
-}
-
-func (g *GitlabInstance) enableCICDCatalog(project *gitlab.Project) error {
-	zap.L().Debug("Adding project to CI/CD catalog", zap.String("project", project.HTTPURLToRepo))
-
-	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: new(true)})
+	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: &enabled})
 	if err != nil {
-		return fmt.Errorf("failed to add project %s to CI/CD catalog: %w", project.PathWithNamespace, err)
+		if enabled {
+			return fmt.Errorf("failed to add project %s to CI/CD catalog: %w", project.PathWithNamespace, err)
+		}
+
+		return fmt.Errorf("failed to remove project %s from CI/CD catalog: %w", project.PathWithNamespace, err)
 	}
 
 	return nil
+}
+
+// cicdCatalogState tells whether the project is in the CI/CD catalog, nil when that is unknown.
+// The REST project listings leave the field out, only the GraphQL discovery and getting the project tell it:
+// a project found through the listings is read again, and its state is unknown when that fails.
+//
+//proof:entities/catalog-converges
+func (g *GitlabInstance) cicdCatalogState(project *gitlab.Project) *bool {
+	if project.CICDCatalogEnabled || g.discovery.withGraphQL {
+		return &project.CICDCatalogEnabled
+	}
+
+	current, _, err := g.Gitlab.Projects.GetProject(project.ID, nil)
+	if err != nil {
+		zap.L().Debug("Could not read the CI/CD catalog state of the project", zap.String("project", project.HTTPURLToRepo), zap.Error(err))
+
+		return nil
+	}
+
+	return &current.CICDCatalogEnabled
 }
 
 // ClaimOwnershipToProject ensures the authenticated user is a direct owner of the specified project.

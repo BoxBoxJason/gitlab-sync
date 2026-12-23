@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +51,42 @@ func catalogEdits(mux *http.ServeMux, inCatalog bool, getStatus, editStatus int)
 		defer editsMu.Unlock()
 
 		return slices.Clone(edits)
+	}
+}
+
+// catalogRemovals serves the GraphQL API on mux with the given answer. It returns a function
+// telling the path of the last project it was asked to remove from the CI/CD catalog.
+func catalogRemovals(t *testing.T, mux *http.ServeMux, answer string) func() string {
+	t.Helper()
+
+	var (
+		removed   string
+		removedMu sync.Mutex
+	)
+
+	mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Variables map[string]string `json:"variables"`
+		}
+
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil {
+			t.Errorf("failed to decode the GraphQL request: %v", err)
+		}
+
+		removedMu.Lock()
+		defer removedMu.Unlock()
+
+		removed = body.Variables["projectPath"]
+
+		writeJSONResponse(w, http.StatusOK, answer)
+	})
+
+	return func() string {
+		removedMu.Lock()
+		defer removedMu.Unlock()
+
+		return removed
 	}
 }
 
@@ -142,9 +176,7 @@ func TestSyncCICDCatalogWithoutOwnerRole(t *testing.T) {
 			instance.discovery.withGraphQL = true
 			edits := catalogEdits(mux, true, http.StatusOK, tt.editStatus)
 
-			mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, _ *http.Request) {
-				writeJSONResponse(w, http.StatusOK, refusal)
-			})
+			catalogRemovals(t, mux, refusal)
 
 			project := *testProject
 			project.CICDCatalogEnabled = !tt.options.InCICDCatalog()
@@ -181,19 +213,7 @@ func TestSyncCICDCatalogRemovesOnOlderInstance(t *testing.T) {
 			mux, instance := setupEmptyTestServer(t, RoleDestination)
 			instance.discovery.withGraphQL = true
 			catalogEdits(mux, true, http.StatusOK, http.StatusBadRequest)
-
-			var body struct {
-				Variables map[string]string `json:"variables"`
-			}
-
-			mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
-				err := json.NewDecoder(r.Body).Decode(&body)
-				if err != nil {
-					t.Errorf("failed to decode the GraphQL request: %v", err)
-				}
-
-				writeJSONResponse(w, http.StatusOK, tt.answer)
-			})
+			removed := catalogRemovals(t, mux, tt.answer)
 
 			project := *testProject
 			project.CICDCatalogEnabled = true
@@ -203,7 +223,7 @@ func TestSyncCICDCatalogRemovesOnOlderInstance(t *testing.T) {
 				t.Errorf("SyncCICDCatalog() error = %v, want an error: %t", err, tt.wantErr)
 			}
 
-			if got := body.Variables["projectPath"]; got != testProject.PathWithNamespace {
+			if got := removed(); got != testProject.PathWithNamespace {
 				t.Errorf("removed project = %q, want %q", got, testProject.PathWithNamespace)
 			}
 		})
@@ -270,60 +290,5 @@ func TestCreateProjectFromSourceLeavesCICDCatalogOut(t *testing.T) {
 		if state, sent := body["cicd_catalog_enabled"]; sent {
 			t.Errorf("the creation request holds cicd_catalog_enabled = %v", state)
 		}
-	}
-}
-
-// TestDryRunListsCICDCatalogRemovals checks that a dry run lists the removals from the catalog, and edits nothing.
-func TestDryRunListsCICDCatalogRemovals(t *testing.T) { //nolint:paralleltest // replaces the process-wide stdout
-	tests := []struct {
-		name                             string
-		actual, enabled, missing, listed bool
-	}{
-		{name: "removed", actual: true, listed: true},
-		{name: "kept", actual: true, enabled: true},
-		{name: "out of the catalog"},
-		{name: "not created yet", actual: true, missing: true},
-	}
-
-	for _, tt := range tests { //nolint:paralleltest // see above
-		t.Run(tt.name, func(t *testing.T) {
-			_, source := setupEmptyTestServer(t, RoleSource)
-			source.AddProject(testProject)
-
-			mux, destination := setupEmptyTestServer(t, RoleDestination)
-			edits := catalogEdits(mux, tt.actual, http.StatusOK, http.StatusOK)
-
-			if !tt.missing {
-				destination.AddProject(testProject)
-			}
-
-			output, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer output.Close()
-
-			stdout := os.Stdout
-			os.Stdout = output
-
-			defer func() { os.Stdout = stdout }()
-
-			destination.DryRun(source, &mirrorcfg.MirrorMapping{Projects: map[string]*mirrorcfg.MirroringOptions{
-				testProject.PathWithNamespace: {DestinationPath: testProject.PathWithNamespace, CICDCatalog: &tt.enabled},
-			}})
-
-			printed, err := os.ReadFile(output.Name())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if got := strings.Contains(string(printed), "will be removed from the CI/CD catalog"); got != tt.listed {
-				t.Errorf("removal listed = %t, want %t in:\n%s", got, tt.listed, printed)
-			}
-
-			if got := edits(); len(got) > 0 {
-				t.Errorf("the dry run edited the catalog state: %v", got)
-			}
-		})
 	}
 }

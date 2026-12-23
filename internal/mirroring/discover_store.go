@@ -3,6 +3,7 @@ package mirroring
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -61,6 +62,56 @@ func (g *GitlabInstance) storeDiscovery(found *discovery, projectFilters, groupF
 	g.reportMissing(found, projectFilters, groupFilters)
 
 	zap.L().Debug("Found matching groups and projects through the GraphQL API", zap.String(RoleKey, g.Role), zap.Int("groups", g.GroupsLen()), zap.Int("projects", g.ProjectsLen()))
+}
+
+// StoreGroup stores the group in the instance cache. A source group the mirror
+// mapping does not list is added to it, with the options of parentGroupPath.
+func (g *GitlabInstance) StoreGroup(group *gitlab.Group, parentGroupPath string, mirrorMapping *mirrorcfg.MirrorMapping) {
+	g.AddGroup(group)
+
+	if _, mapped := mirrorMapping.GetGroup(group.FullPath); mapped || !g.IsSource() {
+		return
+	}
+
+	if options := inheritedOptions(group.FullPath, parentGroupPath, mirrorMapping); options != nil {
+		mirrorMapping.AddGroup(group.FullPath, options)
+	}
+}
+
+// storeProject stores the project in the instance cache. A source project the
+// mirror mapping does not list is added to it, with the options of parentGroupPath.
+func (g *GitlabInstance) storeProject(project *gitlab.Project, parentGroupPath string, mirrorMapping *mirrorcfg.MirrorMapping) {
+	g.AddProject(project)
+
+	if _, mapped := mirrorMapping.GetProject(project.PathWithNamespace); mapped || !g.IsSource() {
+		return
+	}
+
+	if options := inheritedOptions(project.PathWithNamespace, parentGroupPath, mirrorMapping); options != nil {
+		mirrorMapping.AddProject(project.PathWithNamespace, options)
+	}
+}
+
+// inheritedOptions returns the options the group or project at path takes from
+// the mapped group at parentGroupPath, nil when that group is not mapped.
+func inheritedOptions(path, parentGroupPath string, mirrorMapping *mirrorcfg.MirrorMapping) *mirrorcfg.MirroringOptions {
+	zap.L().Debug("Storing in mirror mapping", zap.String("path", path), zap.String("group", parentGroupPath))
+
+	parentOptions, ok := mirrorMapping.GetGroup(parentGroupPath)
+	if !ok {
+		zap.L().Error("Group not found in mirror mapping", zap.String("group", parentGroupPath))
+
+		return nil
+	}
+
+	relativePath, err := filepath.Rel(parentGroupPath, path)
+	if err != nil {
+		zap.L().Error("Failed to calculate the path relative to the group", zap.String("path", path), zap.String("group", parentGroupPath), zap.Error(err))
+
+		return nil
+	}
+
+	return parentOptions.Below(relativePath)
 }
 
 // reportMissing reports the mapped groups and projects the source does not

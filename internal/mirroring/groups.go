@@ -12,13 +12,8 @@ import (
 )
 
 const (
-	ownerAccessLevel = 50
 	groupUpdateTasks = 2
 )
-
-// ============================================================ //
-//                 GROUP CREATION FUNCTIONS                     //
-// ============================================================ //
 
 // CreateGroups creates GitLab groups in the destination GitLab instance based on the mirror mapping.
 // It retrieves the source group path for each destination group and creates the group in the destination instance.
@@ -160,19 +155,3 @@ func (g *GitlabInstance) CreateGroupFromSource(sourceGroup *gitlab.Group, copyOp
 
 	return destinationGroup, nil
 }
-
-// ============================================================ //
-//                 GROUP RETRIEVAL FUNCTIONS                    //
-// ============================================================ //
-
-// ===========================================================================
-//                         SMALL INSTANCE FUNCTIONS                         //
-// ===========================================================================
-
-// ===========================================================================
-//                         LARGE INSTANCE FUNCTIONS                         //
-// ===========================================================================
-
-// ===========================================================================
-//                           GROUPS PUT FUNCTIONS                           //
-// ===========================================================================

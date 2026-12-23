@@ -1,11 +1,13 @@
 package mirroring
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"sync"
 
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
@@ -124,4 +126,60 @@ func (g *GitlabInstance) ownedBy(owners *membersPage) bool {
 	userID := fmt.Sprintf("gid://gitlab/User/%d", g.UserID)
 
 	return slices.ContainsFunc(owners.Nodes, func(m member) bool { return m.User != nil && m.User.ID == userID })
+}
+
+// ClaimOwnershipToProject makes the authenticated user a direct owner of the project (see claimOwnership).
+func (g *GitlabInstance) ClaimOwnershipToProject(project *gitlab.Project) error {
+	accessLevel := new(gitlab.OwnerPermissions)
+
+	return g.claimOwnership(ownedProject, project.PathWithNamespace, func() error {
+		_, _, err := g.Gitlab.ProjectMembers.EditProjectMember(project.ID, g.UserID, &gitlab.EditProjectMemberOptions{AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped by claimOwnership
+	}, func() error {
+		_, _, err := g.Gitlab.ProjectMembers.AddProjectMember(project.ID, &gitlab.AddProjectMemberOptions{UserID: &g.UserID, AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped by claimOwnership
+	})
+}
+
+// ClaimOwnershipToGroup makes the authenticated user a direct owner of the group (see claimOwnership).
+func (g *GitlabInstance) ClaimOwnershipToGroup(group *gitlab.Group) error {
+	accessLevel := new(gitlab.OwnerPermissions)
+
+	return g.claimOwnership(ownedGroup, group.FullPath, func() error {
+		_, _, err := g.Gitlab.GroupMembers.EditGroupMember(group.ID, g.UserID, &gitlab.EditGroupMemberOptions{AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped by claimOwnership
+	}, func() error {
+		_, _, err := g.Gitlab.GroupMembers.AddGroupMember(group.ID, &gitlab.AddGroupMemberOptions{UserID: &g.UserID, AccessLevel: accessLevel})
+
+		return err //nolint:wrapcheck // wrapped by claimOwnership
+	})
+}
+
+// claimOwnership promotes the direct membership of the user with edit, and
+// creates it with add when there is none: adding a member does not change the
+// access level of an existing one. It writes nothing when the user is known to be
+// a direct owner already. kind is ownedProject or ownedGroup.
+func (g *GitlabInstance) claimOwnership(kind, path string, edit, add func() error) error {
+	if g.discovery.owned.has(kind, path) {
+		zap.L().Debug("Already a direct owner of the "+kind, zap.String(kind, path), zap.Int64("userID", g.UserID))
+
+		return nil
+	}
+
+	zap.L().Debug("Claiming ownership of "+kind, zap.String(kind, path), zap.Int64("userID", g.UserID))
+
+	editErr := edit()
+	if editErr != nil {
+		addErr := add()
+		if addErr != nil {
+			return fmt.Errorf("failed to add or promote user as owner of %s %s: %w", kind, path, errors.Join(editErr, addErr))
+		}
+	}
+
+	zap.L().Info("Successfully claimed ownership of "+kind, zap.String(kind, path))
+
+	return nil
 }

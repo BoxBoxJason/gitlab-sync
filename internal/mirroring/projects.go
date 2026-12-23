@@ -2,7 +2,6 @@ package mirroring
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
@@ -12,30 +11,9 @@ import (
 )
 
 const (
-	projectsPerPage         = 100
-	updateProjectBaseTasks  = 3
-	projectOwnerAccessLevel = 50
+	projectsPerPage        = 100
+	updateProjectBaseTasks = 3
 )
-
-// ===========================================================================
-//                          PROJECTS GET FUNCTIONS                          //
-// ===========================================================================
-
-// ===========================================================================
-//                         SMALL INSTANCE FUNCTIONS                         //
-// ===========================================================================
-
-// ===========================================================================
-//                         LARGE INSTANCE FUNCTIONS                         //
-// ===========================================================================
-
-// ============================================================ //
-//                 PROJECT CREATION FUNCTIONS                   //
-// ============================================================ //
-
-// ===========================================================================
-//                          PROJECTS PUT FUNCTIONS                          //
-// ===========================================================================
 
 // MirrorProjectGit mirrors the git content of the source project, by pull mirroring when available or by pushing otherwise.
 func (g *GitlabInstance) MirrorProjectGit(sourceGitlabInstance *GitlabInstance, sourceProject, destinationProject *gitlab.Project, mirrorOptions *mirrorcfg.MirroringOptions) error {
@@ -139,87 +117,6 @@ func (g *GitlabInstance) EnableProjectMirrorPull(sourceProject, destinationProje
 	if err != nil {
 		return fmt.Errorf("failed to configure pull mirror for project %s: %w", destinationProject.PathWithNamespace, err)
 	}
-
-	return nil
-}
-
-// CopyProjectAvatar copies the avatar from the source project to the destination project.
-// It first checks if the destination project already has an avatar set. If not, it downloads the avatar from the source project
-// and uploads it to the destination project.
-// The avatar is saved with a unique filename based on the current timestamp.
-// The function returns an error if any step fails, including downloading or uploading the avatar.
-func (g *GitlabInstance) CopyProjectAvatar(destinationGitlabInstance *GitlabInstance, destinationProject, sourceProject *gitlab.Project) error {
-	zap.L().Debug("Checking if project avatar is already set", zap.String("project", destinationProject.HTTPURLToRepo))
-
-	// Check if the destination project already has an avatar
-	if destinationProject.AvatarURL != "" {
-		zap.L().Debug("Project already has an avatar set, skipping.", zap.String("project", destinationProject.HTTPURLToRepo), zap.String("path", destinationProject.AvatarURL))
-
-		return nil
-	}
-
-	// Nothing to copy when the source project has no avatar: DownloadAvatar would
-	// answer 404 and report a failure for every single avatar-less project, drowning
-	// out the errors that actually matter.
-	if sourceProject.AvatarURL == "" {
-		zap.L().Debug("Source project has no avatar, skipping.", zap.String(RoleSource, sourceProject.HTTPURLToRepo))
-
-		return nil
-	}
-
-	zap.L().Debug("Copying project avatar", zap.String(RoleSource, sourceProject.HTTPURLToRepo), zap.String(RoleDestination, destinationProject.HTTPURLToRepo))
-
-	// Download the source project avatar
-	sourceProjectAvatar, _, err := g.Gitlab.Projects.DownloadAvatar(sourceProject.ID)
-	if err != nil {
-		return fmt.Errorf("failed to download avatar for project %s: %w", sourceProject.HTTPURLToRepo, err)
-	}
-
-	// Upload the avatar to the destination project
-	_, _, err = destinationGitlabInstance.Gitlab.Projects.UploadAvatar(destinationProject.ID, sourceProjectAvatar, fmt.Sprintf("avatar-%d.png", time.Now().Unix()))
-	if err != nil {
-		return fmt.Errorf("failed to upload avatar for project %s: %w", destinationProject.HTTPURLToRepo, err)
-	}
-
-	return nil
-}
-
-// ClaimOwnershipToProject ensures the authenticated user is a direct owner of the specified project.
-//
-// It is called on every run, so it must actively reassert ownership rather than silently
-// no-op: AddProjectMember does not change the access level of a user who is already a
-// member, so a user added at a lower level (or by a previous run under a different account)
-// would otherwise never be promoted to Owner. It tries EditProjectMember first to upgrade an
-// existing direct membership, falling back to AddProjectMember when the user isn't a direct
-// member yet. Nothing is written when the user is known to be a direct owner already (see
-// prefetchProjects).
-//
-//nolint:dupl // groups and projects have distinct, parallel membership APIs
-func (g *GitlabInstance) ClaimOwnershipToProject(project *gitlab.Project) error {
-	if g.discovery.owned.has(ownedProject, project.PathWithNamespace) {
-		zap.L().Debug("Already a direct owner of the project", zap.String("project", project.PathWithNamespace), zap.Int64("userID", g.UserID))
-
-		return nil
-	}
-
-	zap.L().Debug("Claiming ownership of project", zap.String("project", project.PathWithNamespace), zap.Int64("userID", g.UserID))
-
-	accessLevel := new(gitlab.AccessLevelValue(projectOwnerAccessLevel))
-
-	err := ensureMembership(func() error {
-		_, _, err := g.Gitlab.ProjectMembers.EditProjectMember(project.ID, g.UserID, &gitlab.EditProjectMemberOptions{AccessLevel: accessLevel})
-
-		return err //nolint:wrapcheck // wrapped below
-	}, func() error {
-		_, _, err := g.Gitlab.ProjectMembers.AddProjectMember(project.ID, &gitlab.AddProjectMemberOptions{UserID: &g.UserID, AccessLevel: accessLevel})
-
-		return err //nolint:wrapcheck // wrapped below
-	})
-	if err != nil {
-		return fmt.Errorf("failed to add or promote user as owner of project %s: %w", project.PathWithNamespace, err)
-	}
-
-	zap.L().Info("Successfully claimed ownership of project", zap.String("project", project.PathWithNamespace))
 
 	return nil
 }

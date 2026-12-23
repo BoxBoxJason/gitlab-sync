@@ -3,6 +3,7 @@ package mirrorcfg
 
 import (
 	"maps"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -77,6 +78,15 @@ type MirroringOptions struct {
 	ClaimOwnership       *bool   `json:"claim_ownership"`
 	PruneDestinationRefs *bool   `json:"prune_destination_refs"`
 	DestinationPath      string  `json:"destination_path"`
+}
+
+// Below returns the options of a group or project found at relativePath below the
+// group o maps: the same options, under the destination of the group.
+func (o *MirroringOptions) Below(relativePath string) *MirroringOptions {
+	options := *o
+	options.DestinationPath = filepath.Join(o.DestinationPath, relativePath)
+
+	return &options
 }
 
 // TriggerBuilds reports whether mirroring must run CI on the destination

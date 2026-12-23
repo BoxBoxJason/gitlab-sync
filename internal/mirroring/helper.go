@@ -1,7 +1,6 @@
 package mirroring
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
@@ -45,20 +44,4 @@ func (g *GitlabInstance) reverseGroupMirrorMap(mirrorMapping *mirrorcfg.MirrorMa
 	}
 
 	return reversedGroupMap{sourceByDestination: reversedMirrorMap, destinationPaths: destinationGroupPaths}
-}
-
-// ensureMembership promotes an existing direct membership with edit, and creates
-// it with add when there is none.
-func ensureMembership(edit, add func() error) error {
-	editErr := edit()
-	if editErr == nil {
-		return nil
-	}
-
-	addErr := add()
-	if addErr != nil {
-		return errors.Join(editErr, addErr)
-	}
-
-	return nil
 }

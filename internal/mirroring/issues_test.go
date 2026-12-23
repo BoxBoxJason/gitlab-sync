@@ -27,23 +27,6 @@ func TestFetchProjectIssues(t *testing.T) {
 	})
 }
 
-func TestFetchProjectIssuesTitles(t *testing.T) {
-	t.Parallel()
-
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
-	t.Run("Fetch Project Issues Titles", func(t *testing.T) {
-		t.Parallel()
-
-		issueTitles, err := gitlabInstance.FetchProjectIssuesTitles(testProject)
-		if err != nil {
-			t.Errorf("Unexpected error when fetching project issues titles: %v", err)
-		}
-		if len(issueTitles) == 0 {
-			t.Error("Expected to fetch at least one issue title")
-		}
-	})
-}
-
 func TestMirrorIssue(t *testing.T) {
 	t.Parallel()
 

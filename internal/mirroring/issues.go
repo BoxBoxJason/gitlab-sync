@@ -59,17 +59,6 @@ func (g *GitlabInstance) FetchProjectIssues(project *gitlab.Project) ([]*gitlab.
 	return issues, nil
 }
 
-// FetchProjectIssuesTitles retrieves all issue titles for a project and returns them as a map.
-func (g *GitlabInstance) FetchProjectIssuesTitles(project *gitlab.Project) (map[string]struct{}, error) {
-	// Fetch existing issues from the destination project
-	issues, err := g.FetchProjectIssues(project)
-	if err != nil {
-		return nil, err
-	}
-
-	return issueTitleSet(issues), nil
-}
-
 // issueTitleSet returns the titles of issues, for quick lookup.
 func issueTitleSet(issues []*gitlab.Issue) map[string]struct{} {
 	titles := make(map[string]struct{}, len(issues))

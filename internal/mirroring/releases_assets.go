@@ -124,20 +124,14 @@ func (g *GitlabInstance) mirrorReleaseWithAssets(sourceGitlab *GitlabInstance, s
 	g.mirrorReleaseLinks(sourceGitlab, source, destinationProject, sourceRelease, existingLinks, referenced)
 }
 
-// MirrorReleaseAssets mirrors the links of a source release to the destination
+// mirrorReleaseLinks mirrors the links of a source release to the destination
 // release (see MirrorReleaseAsset), then deletes the destination links the source
-// release no longer has (see DeleteStaleReleaseAsset). existingLinks are the links
-// of the destination release, matched by name. referenced are the destination
-// package files used by the links of every source release of the project; when
-// nil, only the links of release are considered.
+// release no longer has (see DeleteStaleReleaseAsset). source locates the files of
+// the source project. existingLinks are the links of the destination release,
+// matched by name. referenced are the destination package files used by the links
+// of every source release of the project; when nil, only the links of release are
+// considered.
 // Every failure is logged as it happens via helpers.Report.
-func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
-	source := sourceGitlab.releaseAssetSource(sourceProject, []*gitlab.Release{release})
-	g.mirrorReleaseLinks(sourceGitlab, source, destinationProject, release, existingLinks, referenced)
-}
-
-// mirrorReleaseLinks is MirrorReleaseAssets with the files of the source project
-// located by source.
 func (g *GitlabInstance) mirrorReleaseLinks(sourceGitlab *GitlabInstance, source *releaseAssetSource, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
 	if referenced == nil {
 		referenced = referencedPackageFiles(source, []*gitlab.Release{release})

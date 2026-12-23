@@ -225,3 +225,19 @@ func setupTestServer(t *testing.T, role, instanceSize string) *GitlabInstance {
 
 	return gitlabInstance
 }
+
+// NewGitlabInstance creates a new GitlabInstance with the provided parameters
+// and initializes the GitLab client with a custom HTTP client.
+func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
+	gitlabInstance, err := buildGitlabInstance(initArgs)
+	if err != nil {
+		return nil, err
+	}
+
+	err = gitlabInstance.identify(initArgs.GitlabToken)
+	if err != nil {
+		return nil, err
+	}
+
+	return gitlabInstance, nil
+}

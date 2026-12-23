@@ -162,12 +162,12 @@ func TestIsLicensePremium(t *testing.T) {
 				})
 			}
 
-			isPremium, err := gitlabInstance.IsLicensePremium()
+			license, err := gitlabInstance.licenseStatus()
 			if (err != nil) != test.expectedError {
 				t.Fatalf(expectedErrorMessage, test.expectedError, err)
 			}
-			if isPremium != test.expectedResponse {
-				t.Errorf("expected isPremium: %v, got: %v", test.expectedResponse, isPremium)
+			if license.premium != test.expectedResponse {
+				t.Errorf("expected premium: %v, got: %v", test.expectedResponse, license.premium)
 			}
 		})
 	}

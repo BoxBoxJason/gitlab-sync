@@ -216,3 +216,10 @@ func TestDryRunReleasesWithAssets(t *testing.T) {
 		t.Error("dry run must not write anything to the destination")
 	}
 }
+
+// MirrorReleaseAssets runs mirrorReleaseLinks with the files of sourceProject
+// located from release alone.
+func (g *GitlabInstance) MirrorReleaseAssets(sourceGitlab *GitlabInstance, sourceProject, destinationProject *gitlab.Project, release *gitlab.Release, existingLinks []*gitlab.ReleaseLink, referenced map[genericPackageFile]struct{}) {
+	source := sourceGitlab.releaseAssetSource(sourceProject, []*gitlab.Release{release})
+	g.mirrorReleaseLinks(sourceGitlab, source, destinationProject, release, existingLinks, referenced)
+}

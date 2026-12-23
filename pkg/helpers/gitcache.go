@@ -88,11 +88,6 @@ func NewGitCache(dir string, maxAge time.Duration) (*GitCache, error) {
 	return &GitCache{root: root, maxAge: maxAge}, nil
 }
 
-// Root returns the absolute path the cache is rooted at.
-func (c *GitCache) Root() string {
-	return c.root
-}
-
 // Prune removes the cache entries that have not been synced for longer than the
 // configured maximum age. It does nothing when no maximum age is configured.
 //

@@ -51,7 +51,7 @@ func TestGitCacheTryLockIsExclusive(t *testing.T) {
 		t.Fatalf("NewGitCache failed: %v", err)
 	}
 
-	entry := filepath.Join(cache.Root(), "gitlab.example.com", "group", "repo.git")
+	entry := filepath.Join(cache.root, "gitlab.example.com", "group", "repo.git")
 
 	release, acquired := cache.tryLock(entry)
 	if !acquired {

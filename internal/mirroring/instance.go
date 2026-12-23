@@ -78,23 +78,7 @@ type GitlabInstanceOpts struct {
 	GitConcurrency int
 }
 
-// NewGitlabInstance creates a new GitlabInstance with the provided parameters
-// and initializes the GitLab client with a custom HTTP client.
-func NewGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
-	gitlabInstance, err := buildGitlabInstance(initArgs)
-	if err != nil {
-		return nil, err
-	}
-
-	err = gitlabInstance.identify(initArgs.GitlabToken)
-	if err != nil {
-		return nil, err
-	}
-
-	return gitlabInstance, nil
-}
-
-// buildGitlabInstance is NewGitlabInstance without the request asking who the
+// buildGitlabInstance creates a GitlabInstance without the request asking who the
 // token belongs to (see identify).
 func buildGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) {
 	// Times every API attempt and counts the retries, for this instance role.
@@ -232,14 +216,6 @@ func (g *GitlabInstance) IsVersionGreaterThanThreshold() (bool, error) {
 	}
 
 	return currentVer.GreaterThanEqual(thresholdVer), nil
-}
-
-// IsLicensePremium checks if the GitLab instance has a premium license.
-// It retrieves the license information and checks the plan type.
-func (g *GitlabInstance) IsLicensePremium() (bool, error) {
-	status, err := g.licenseStatus()
-
-	return status.premium, err
 }
 
 // licenseState tells what license a GitLab instance has.

@@ -34,6 +34,8 @@ type openedRule struct {
 type openedProtections struct {
 	destination *GitlabInstance
 	rules       map[openedRule]struct{}
+	// failures are the errors of the restorations that failed.
+	failures    []error
 	mu          sync.Mutex
 	interrupted bool
 }
@@ -87,10 +89,11 @@ func (o *openedProtections) restoreProject(project *gitlab.Project) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	return o.restoreRules(func(rule openedRule) bool { return rule.id == project.ID })
+	return blockingJoin(o.restoreRules(func(rule openedRule) bool { return rule.id == project.ID }))
 }
 
-// interrupt disallows force pushes again on every opened rule, and refuses to open others from then on.
+// interrupt disallows force pushes again on every opened rule, and refuses to open others from then on. The error holds
+// every restoration that failed during the run, as the process exits before the callers of restoreProject may report theirs.
 //
 //proof:protections/settings-are-restored
 func (o *openedProtections) interrupt() error {
@@ -99,11 +102,13 @@ func (o *openedProtections) interrupt() error {
 
 	o.interrupted = true
 
-	return o.restoreRules(func(openedRule) bool { return true })
+	o.restoreRules(func(openedRule) bool { return true })
+
+	return blockingJoin(o.failures)
 }
 
-// restoreRules restores the opened rules that selected accepts. The caller holds the lock.
-func (o *openedProtections) restoreRules(selected func(openedRule) bool) error {
+// restoreRules restores the opened rules that selected accepts, and returns the failures. The caller holds the lock.
+func (o *openedProtections) restoreRules(selected func(openedRule) bool) []error {
 	var errs []error
 
 	for rule := range o.rules {
@@ -119,6 +124,13 @@ func (o *openedProtections) restoreRules(selected func(openedRule) bool) error {
 		}
 	}
 
+	o.failures = append(o.failures, errs...)
+
+	return errs
+}
+
+// blockingJoin joins errs into a blocking error, nil when there are none.
+func blockingJoin(errs []error) error {
 	if len(errs) == 0 {
 		return nil
 	}

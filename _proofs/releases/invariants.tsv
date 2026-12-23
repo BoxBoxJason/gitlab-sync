@@ -1,8 +1,8 @@
-# id	status	file	function	hash	statement
-package-component-safe	proven	internal/mirroring/release_assets_plan.go	sanitizePackageComponent	cec142ac9e6f4f05	Output holds only allowed characters, no "..", no leading or trailing dot, and is stable under a second pass.
-referenced-files-survive	proven	internal/mirroring/release_assets.go	deleteLinkedPackageFile	584a27da2cab55ea	Stale link cleanup never deletes a file a source link is copied to.
-versions-are-distinct	proven	internal/mirroring/release_assets_plan.go	releaseAssetVersion	45bb276f573cb6cd	The assets of distinct tags are stored under distinct package versions.
-file-names-are-unique	proven	internal/mirroring/release_assets_plan.go	claimFileName	1b90000efc6e1e43	The files copied for the links of a release have distinct names.
-link-has-a-file	proven	internal/mirroring/release_assets.go	mirrorGenericPackageAsset	d88a07550329ca63	A release link is only created or updated towards a package file the destination holds.
-link-has-a-file	proven	internal/mirroring/release_assets.go	syncGenericPackageFile	86833ed97014b89a	It says a copy exists only when it matched or was just uploaded.
-projects-stay-distinct	proven	internal/mirroring/release_assets_packages.go	destinationPackageFileKey	a153ce77c67b8f4f	Copies of package files of different source projects never share a destination file.
+# id	proof	file	function	statement
+package-component-safe	lean	internal/mirroring/release_assets_plan.go	sanitizePackageComponent	Output holds only allowed characters, no "..", no leading or trailing dot, and is stable under a second pass.
+referenced-files-survive	lean	internal/mirroring/release_assets.go	deleteLinkedPackageFile	Stale link cleanup never deletes a file a source link is copied to.
+versions-are-distinct	lean	internal/mirroring/release_assets_plan.go	releaseAssetVersion	The assets of distinct tags are stored under distinct package versions.
+file-names-are-unique	lean	internal/mirroring/release_assets_plan.go	claimFileName	The files copied for the links of a release have distinct names.
+link-has-a-file	lean	internal/mirroring/release_assets.go	mirrorGenericPackageAsset	A release link is only created or updated towards a package file the destination holds.
+link-has-a-file	lean	internal/mirroring/release_assets.go	syncGenericPackageFile	It says a copy exists only when it matched or was just uploaded.
+projects-stay-distinct	lean	internal/mirroring/release_assets_packages.go	destinationPackageFileKey	Copies of package files of different source projects never share a destination file.

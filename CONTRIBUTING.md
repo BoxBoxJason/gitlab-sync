@@ -60,7 +60,7 @@ A scenario that exposes a bug of gitlab-sync is tagged `@bug`, with a comment ab
 
 ## Invariant proofs
 
-The implicit invariants identified in the code are catalogued in [`_proofs`](./_proofs/README.md), each proven or model-checked. A function marked `//proof:<domain>/<id>` has a proof there: if you change it, update the proof and run `make proofs`.
+The implicit invariants identified in the code are catalogued in [`_proofs`](./_proofs/README.md), each proven and checked against the code by a Go test. A function marked `//proof:<domain>/<id>` has a proof there: if you change it, run `make proofs/go`, and update the proof when the behavior it describes changed.
 
 ## Documentation
 

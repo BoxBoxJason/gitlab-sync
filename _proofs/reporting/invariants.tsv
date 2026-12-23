@@ -1,2 +1,2 @@
-# id	status	file	function	hash	statement
-exit-worst-severity	proven	pkg/helpers/report.go	Report	644af420465a30ab	After all calls return, the tally is the highest severity reported.
+# id	proof	file	function	statement
+exit-worst-severity	lean	pkg/helpers/report.go	Report	After all calls return, the tally is the highest severity reported.

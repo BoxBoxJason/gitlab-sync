@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
+	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
 // TestRestoreOnSignal checks that a signal restores the opened rules before the exit, and that none opens afterwards.
@@ -91,4 +93,30 @@ func TestOverwriteProtectedBranches(t *testing.T) {
 			t.Errorf("asked %t with pull mirroring %t: protections kept = %t, want %t", tt.asked, tt.pullMirror, got, tt.want)
 		}
 	}
+}
+
+// TestInterruptReportsEarlierFailures checks that an interruption reports a restoration that failed before it, which
+// the caller of restoreProject may not have reported yet.
+func TestInterruptReportsEarlierFailures(t *testing.T) {
+	t.Parallel()
+
+	served, instance := serveProtectedProject(t, map[string]bool{"main": false})
+	served.answers["main false"] = []int{http.StatusForbidden}
+
+	err := instance.protections.open(testProject, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = instance.protections.restoreProject(testProject)
+	if err == nil {
+		t.Fatal("restoreProject() succeeded, want the refusal")
+	}
+
+	err = instance.protections.interrupt()
+	if err == nil || !strings.Contains(err.Error(), "protected branch main") || helpers.SeverityOf(err) != helpers.SeverityBlocking {
+		t.Errorf("interrupt() = %v, want a blocking error naming the branch", err)
+	}
+
+	served.check(t, []string{"main true", "main false"}, map[string]bool{"main": true})
 }

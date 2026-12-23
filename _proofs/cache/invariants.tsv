@@ -1,9 +1,9 @@
-# id	status	file	function	hash	statement
-entry-stays-under-root	proven	pkg/helpers/gitcache_paths.go	repoPath	b8d674ffada9288f	No repository URL places a cache entry outside the cache root.
-entry-stays-under-root	proven	pkg/helpers/gitcache_paths.go	sanitizePathSegment	79cbb191595ecd9e	A sanitized segment is never ".", ".." or a path separator.
-lock-excludes	model-checked	pkg/helpers/gitcache_lock.go	acquireFileLock	f676218a4a93a185	One process at a time holds a cache entry, and a dead one holds nothing.
-lock-excludes	model-checked	pkg/helpers/gitcache_lock_unix.go	lockFile	aae0b6c27b187025	The lock is exclusive and owned by the open file.
-lock-excludes	model-checked	pkg/helpers/gitcache_lock_windows.go	lockFile	e61fd0399347c1ec	The lock is exclusive and owned by the open file.
-lock-excludes	model-checked	pkg/helpers/gitcache_lock.go	release	a3e09caa7ba80ab6	A released lock is free at once.
-prune-removes-only-entries	proven	pkg/helpers/gitcache.go	entries	3de6ef7ec7f72377	Prune only removes directories the cache marked as its own.
-prune-removes-only-entries	proven	pkg/helpers/gitcache.go	isCacheEntry	508a479d6dec090d	The marks are the last used file and the lock file of an entry.
+# id	proof	file	function	statement
+entry-stays-under-root	lean	pkg/helpers/gitcache_paths.go	repoPath	No repository URL places a cache entry outside the cache root.
+entry-stays-under-root	lean	pkg/helpers/gitcache_paths.go	sanitizePathSegment	A sanitized segment is never ".", ".." or a path separator.
+lock-excludes	go	pkg/helpers/gitcache_lock.go	acquireFileLock	One process at a time holds a cache entry, and a dead one holds nothing.
+lock-excludes	go	pkg/helpers/gitcache_lock_unix.go	lockFile	The lock is exclusive and owned by the open file.
+lock-excludes	go	pkg/helpers/gitcache_lock_windows.go	lockFile	The lock is exclusive and owned by the open file.
+lock-excludes	go	pkg/helpers/gitcache_lock.go	release	A released lock is free at once.
+prune-removes-only-entries	lean	pkg/helpers/gitcache.go	entries	Prune only removes directories the cache marked as its own.
+prune-removes-only-entries	lean	pkg/helpers/gitcache.go	isCacheEntry	The marks are the last used file and the lock file of an entry.

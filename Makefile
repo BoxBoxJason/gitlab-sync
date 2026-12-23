@@ -82,11 +82,18 @@ BENCHTIME ?= 3x
 bench: deps
 	$(GO) test -tags bench -run '^$$' -bench '$(BENCH)' -benchtime $(BENCHTIME) -benchmem ./test/bench/
 
-# Check the invariant proofs (_proofs), downloading Lean and TLA+ on first use (Linux x86_64, needs Java).
-proofs:
+# Check the invariant proofs, see _proofs/README.md.
+proofs: proofs/lean proofs/go
+
+# Check the references to the proofs and the Lean proofs, downloading Lean on first use (Linux x86_64).
+proofs/lean:
 	_proofs/check.sh refs
 	_proofs/tools.sh
-	_proofs/check.sh proofs
+	_proofs/check.sh lean
+
+# Run the Go checks of the proofs.
+proofs/go: deps
+	GO="$(GO)" _proofs/run.sh
 
 # Scan dependencies and stdlib for known vulnerabilities (govulncheck).
 vuln: deps
@@ -130,4 +137,4 @@ otel-logs:
 	$(OTEL_COMPOSE) logs -f
 
 # Phony targets
-.PHONY: deps build lint dependency-check test bench e2e proofs vuln docs-generate docs docs-serve package otel-up otel-down otel-logs
+.PHONY: deps build lint dependency-check test bench e2e proofs proofs/lean proofs/go vuln docs-generate docs docs-serve package otel-up otel-down otel-logs

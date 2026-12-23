@@ -37,6 +37,13 @@ func (g *GitlabInstance) DryRun(sourceGitlabInstance *GitlabInstance, mirrorMapp
 				return
 			}
 
+			err = g.dryRunCICDCatalog(copyOptions)
+			if err != nil {
+				helpers.ReportNonBlocking(err)
+
+				return
+			}
+
 			if helpers.Deref(copyOptions.MirrorReleases, false) {
 				err = g.DryRunReleases(sourceGitlabInstance, sourceProject, copyOptions)
 				if err != nil {
@@ -49,4 +56,24 @@ func (g *GitlabInstance) DryRun(sourceGitlabInstance *GitlabInstance, mirrorMapp
 	}
 
 	zap.L().Info("Dry run completed")
+}
+
+// dryRunCICDCatalog prints that the destination project would be removed from the CI/CD catalog, when it would.
+func (g *GitlabInstance) dryRunCICDCatalog(copyOptions *mirrorcfg.MirroringOptions) error {
+	project := g.GetProject(copyOptions.DestinationPath)
+	if project == nil || copyOptions.InCICDCatalog() {
+		return nil
+	}
+
+	inCatalog := g.cicdCatalogState(project)
+	if inCatalog == nil || !*inCatalog {
+		return nil
+	}
+
+	_, err := fmt.Fprintf(os.Stdout, "    - %s will be removed from the CI/CD catalog\n", copyOptions.DestinationPath)
+	if err != nil {
+		return fmt.Errorf("failed to print CI/CD catalog dry-run output: %w", err)
+	}
+
+	return nil
 }

@@ -1,7 +1,10 @@
 package mirroring
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
@@ -181,8 +184,8 @@ func (g *GitlabInstance) CopyProjectAvatar(destinationGitlabInstance *GitlabInst
 
 // SyncCICDCatalog adds the destination project to the CI/CD catalog when ci_cd_catalog is on, and removes it otherwise.
 // It sends no edit when the project is known to be in the requested state already.
-// Adding a project requires GitLab 19.3+ on the destination instance. An older one does not report the
-// "cicd_catalog_enabled" project API field, which reads as a project that is not in the catalog.
+// Adding a project requires GitLab 19.3+ on the destination instance. Both directions require the Owner role on the project:
+// without it, a removal is only logged as a warning when ci_cd_catalog is unset, and fails otherwise.
 //
 //proof:entities/catalog-converges
 func (g *GitlabInstance) SyncCICDCatalog(project *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) error {
@@ -197,13 +200,62 @@ func (g *GitlabInstance) SyncCICDCatalog(project *gitlab.Project, copyOptions *m
 
 	zap.L().Debug("Updating project CI/CD catalog state", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
-	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: &enabled})
+	_, response, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: &enabled})
+	if err != nil && !enabled && g.discovery.withGraphQL && response != nil && response.StatusCode == http.StatusBadRequest {
+		err = g.destroyCatalogResource(project)
+	}
+
+	if err != nil && (copyOptions == nil || copyOptions.CICDCatalog == nil) && isPermissionError(response, err) {
+		zap.L().Warn("Leaving the project in the CI/CD catalog, removing it requires the Owner role", zap.String("project", project.PathWithNamespace), zap.Error(err))
+
+		return nil
+	}
+
 	if err != nil {
 		if enabled {
 			return fmt.Errorf("failed to add project %s to CI/CD catalog: %w", project.PathWithNamespace, err)
 		}
 
 		return fmt.Errorf("failed to remove project %s from CI/CD catalog: %w", project.PathWithNamespace, err)
+	}
+
+	return nil
+}
+
+// graphQLPermissionMessage is part of the error GitLab reports for a GraphQL mutation the user is not allowed to run.
+const graphQLPermissionMessage = "you don't have permission to perform this action"
+
+// isPermissionError reports whether GitLab refused a request for lack of permission,
+// through the status of the REST response or the message of a GraphQL error.
+func isPermissionError(response *gitlab.Response, err error) bool {
+	if response != nil && response.StatusCode == http.StatusForbidden {
+		return true
+	}
+
+	return errors.Is(err, errGraphQL) && strings.Contains(err.Error(), graphQLPermissionMessage)
+}
+
+// destroyCatalogResourceMutation removes a project from the CI/CD catalog.
+const destroyCatalogResourceMutation = `mutation($projectPath: ID!) {
+  catalogResourcesDestroy(input: {projectPath: $projectPath}) { errors }
+}`
+
+type destroyCatalogResourceData struct {
+	Destroyed struct {
+		Errors []string `json:"errors"`
+	} `json:"catalogResourcesDestroy"`
+}
+
+// destroyCatalogResource removes the project from the CI/CD catalog through the GraphQL API,
+// which GitLab instances older than 19.3 support, unlike the "cicd_catalog_enabled" project API field.
+func (g *GitlabInstance) destroyCatalogResource(project *gitlab.Project) error {
+	data, err := graphQLQuery[destroyCatalogResourceData](g, destroyCatalogResourceMutation, map[string]any{"projectPath": project.PathWithNamespace})
+	if err != nil {
+		return err
+	}
+
+	if len(data.Destroyed.Errors) > 0 {
+		return fmt.Errorf("%w: %s", errGraphQL, strings.Join(data.Destroyed.Errors, "; "))
 	}
 
 	return nil

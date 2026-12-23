@@ -6,8 +6,8 @@ edited.
 Model: `actual` is the state on the destination. `found` is what the project
 found carries: `actual` through GraphQL (`complete`), or false through the REST
 listings, which leave the field out. `read` is getting the project, `none` when
-it fails. An instance older than the field never reports a project as being in
-the catalog. Assumes nothing else edits the catalog state during the run.
+it fails. The REST API of an instance older than the field never reports a project
+as being in the catalog, its GraphQL API does. Assumes nothing else edits the catalog state during the run.
 -/
 
 def state (complete found : Bool) (read : Option Bool) : Option Bool :=
@@ -52,8 +52,8 @@ theorem in_sync_is_not_edited {actual complete found : Bool} {read : Option Bool
   obtain ⟨value, isValue⟩ := Option.isSome_iff_exists.mp known
   simp [edited, isValue, known_state_is_actual h value isValue]
 
-/-- Without the option, an instance older than the field is not sent it, unless
-getting the project failed. -/
+/-- Without the option, an instance older than the field is not sent it for a
+project not reported as being in the catalog, unless getting the project failed. -/
 theorem older_instance_is_not_edited (complete : Bool) :
     edited false (state complete false (some false)) = false := by
   cases complete <;> rfl

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -111,6 +113,103 @@ func TestSyncCICDCatalogReportsRefusal(t *testing.T) {
 	}
 }
 
+// TestSyncCICDCatalogWithoutOwnerRole checks that a removal refused for lack of permission only fails when ci_cd_catalog is set.
+func TestSyncCICDCatalogWithoutOwnerRole(t *testing.T) {
+	t.Parallel()
+
+	const refusal = `{"data": {"catalogResourcesDestroy": null}, "errors": [{"message": "The resource that you are attempting to access does not exist or you don't have permission to perform this action"}]}`
+
+	tests := []struct {
+		options    *mirrorcfg.MirroringOptions
+		name       string
+		editStatus int
+		wantErr    bool
+	}{
+		{name: "no options", editStatus: http.StatusForbidden},
+		{name: "unset", options: &mirrorcfg.MirroringOptions{}, editStatus: http.StatusForbidden},
+		{name: "false", options: &mirrorcfg.MirroringOptions{CICDCatalog: new(false)}, editStatus: http.StatusForbidden, wantErr: true},
+		{name: "true", options: &mirrorcfg.MirroringOptions{CICDCatalog: new(true)}, editStatus: http.StatusForbidden, wantErr: true},
+		{name: "unset, other refusal", options: &mirrorcfg.MirroringOptions{}, editStatus: http.StatusUnprocessableEntity, wantErr: true},
+		{name: "unset, older instance", options: &mirrorcfg.MirroringOptions{}, editStatus: http.StatusBadRequest},
+		{name: "false, older instance", options: &mirrorcfg.MirroringOptions{CICDCatalog: new(false)}, editStatus: http.StatusBadRequest, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mux, instance := setupEmptyTestServer(t, RoleDestination)
+			instance.discovery.withGraphQL = true
+			edits := catalogEdits(mux, true, http.StatusOK, tt.editStatus)
+
+			mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSONResponse(w, http.StatusOK, refusal)
+			})
+
+			project := *testProject
+			project.CICDCatalogEnabled = !tt.options.InCICDCatalog()
+
+			err := instance.SyncCICDCatalog(&project, tt.options)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("SyncCICDCatalog() error = %v, want an error: %t", err, tt.wantErr)
+			}
+
+			if len(edits()) == 0 {
+				t.Error("no catalog edit was sent")
+			}
+		})
+	}
+}
+
+// TestSyncCICDCatalogRemovesOnOlderInstance checks the removal on an instance that rejects the project API field.
+func TestSyncCICDCatalogRemovesOnOlderInstance(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, answer string
+		wantErr      bool
+	}{
+		{name: "removed", answer: `{"data": {"catalogResourcesDestroy": {"errors": []}}}`},
+		{name: "refused", answer: `{"data": {"catalogResourcesDestroy": {"errors": ["refused"]}}}`, wantErr: true},
+		{name: "not allowed", answer: `{"data": {"catalogResourcesDestroy": null}, "errors": [{"message": "no permission"}]}`, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mux, instance := setupEmptyTestServer(t, RoleDestination)
+			instance.discovery.withGraphQL = true
+			catalogEdits(mux, true, http.StatusOK, http.StatusBadRequest)
+
+			var body struct {
+				Variables map[string]string `json:"variables"`
+			}
+
+			mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
+				err := json.NewDecoder(r.Body).Decode(&body)
+				if err != nil {
+					t.Errorf("failed to decode the GraphQL request: %v", err)
+				}
+
+				writeJSONResponse(w, http.StatusOK, tt.answer)
+			})
+
+			project := *testProject
+			project.CICDCatalogEnabled = true
+
+			err := instance.SyncCICDCatalog(&project, &mirrorcfg.MirroringOptions{})
+			if (err != nil) != tt.wantErr {
+				t.Errorf("SyncCICDCatalog() error = %v, want an error: %t", err, tt.wantErr)
+			}
+
+			if got := body.Variables["projectPath"]; got != testProject.PathWithNamespace {
+				t.Errorf("removed project = %q, want %q", got, testProject.PathWithNamespace)
+			}
+		})
+	}
+}
+
 // TestUpdateProjectReconcilesCICDCatalog checks that the option reaches the destination, an unset one counting as false.
 func TestUpdateProjectReconcilesCICDCatalog(t *testing.T) { //nolint:paralleltest // reports to the process-wide error tally
 	helpers.ResetReported()
@@ -171,5 +270,60 @@ func TestCreateProjectFromSourceLeavesCICDCatalogOut(t *testing.T) {
 		if state, sent := body["cicd_catalog_enabled"]; sent {
 			t.Errorf("the creation request holds cicd_catalog_enabled = %v", state)
 		}
+	}
+}
+
+// TestDryRunListsCICDCatalogRemovals checks that a dry run lists the removals from the catalog, and edits nothing.
+func TestDryRunListsCICDCatalogRemovals(t *testing.T) { //nolint:paralleltest // replaces the process-wide stdout
+	tests := []struct {
+		name                             string
+		actual, enabled, missing, listed bool
+	}{
+		{name: "removed", actual: true, listed: true},
+		{name: "kept", actual: true, enabled: true},
+		{name: "out of the catalog"},
+		{name: "not created yet", actual: true, missing: true},
+	}
+
+	for _, tt := range tests { //nolint:paralleltest // see above
+		t.Run(tt.name, func(t *testing.T) {
+			_, source := setupEmptyTestServer(t, RoleSource)
+			source.AddProject(testProject)
+
+			mux, destination := setupEmptyTestServer(t, RoleDestination)
+			edits := catalogEdits(mux, tt.actual, http.StatusOK, http.StatusOK)
+
+			if !tt.missing {
+				destination.AddProject(testProject)
+			}
+
+			output, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+
+			stdout := os.Stdout
+			os.Stdout = output
+
+			defer func() { os.Stdout = stdout }()
+
+			destination.DryRun(source, &mirrorcfg.MirrorMapping{Projects: map[string]*mirrorcfg.MirroringOptions{
+				testProject.PathWithNamespace: {DestinationPath: testProject.PathWithNamespace, CICDCatalog: &tt.enabled},
+			}})
+
+			printed, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := strings.Contains(string(printed), "will be removed from the CI/CD catalog"); got != tt.listed {
+				t.Errorf("removal listed = %t, want %t in:\n%s", got, tt.listed, printed)
+			}
+
+			if got := edits(); len(got) > 0 {
+				t.Errorf("the dry run edited the catalog state: %v", got)
+			}
+		})
 	}
 }

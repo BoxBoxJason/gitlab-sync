@@ -26,65 +26,30 @@ type discoveryState struct {
 	// entityKeys are the prefetched issue titles and release tags of the
 	// projects (see prefetchProjects).
 	entityKeys entityKeys
-	// withGraphQL is set when the groups and projects were found by the GraphQL
-	// discovery (see discover) rather than the REST listings.
-	withGraphQL bool
 	// pullMirrorDetails is set on a destination whose projects may carry pull
 	// mirror settings, which the GraphQL API does not expose (see
 	// addPullMirrorDetails).
 	pullMirrorDetails bool
 }
 
-// FetchAll retrieves the projects and groups of the GitLab instance that match
-// the filters and stores them in the instance cache.
-//
-// The GraphQL API is asked first, for the mapped groups and projects only (see
-// discover). When it fails (an older GitLab, a GraphQL API turned off, ...),
-// the REST listings take over, as --source-big and --destination-big tune them.
-//
-// Failures are logged as they happen (via helpers.Report).
-func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) {
-	zap.L().Info("Fetching all projects and groups from GitLab instance", zap.String(RoleKey, g.Role), zap.String(InstanceSizeKey, g.InstanceSize), zap.Int("projects", len(projectFilters)), zap.Int("groups", len(groupFilters)))
+// FetchAll finds the groups and projects of the GitLab instance that match the
+// filters (see discover) and stores them in the instance cache. It stores
+// nothing when it fails.
+func (g *GitlabInstance) FetchAll(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) error {
+	zap.L().Info("Fetching the mapped projects and groups from GitLab instance", zap.String(RoleKey, g.Role), zap.Int("projects", len(projectFilters)), zap.Int("groups", len(groupFilters)))
 
-	if g.fetchWithGraphQL(projectFilters, groupFilters, mirrorMapping) {
-		return
-	}
-
-	waitGroup := sync.WaitGroup{}
-	waitGroup.Add(fetchWorkerCount)
-
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessGroups(groupFilters, mirrorMapping)
-	}()
-	go func() {
-		defer waitGroup.Done()
-
-		g.FetchAndProcessProjects(projectFilters, groupFilters, mirrorMapping)
-	}()
-
-	waitGroup.Wait()
-}
-
-// fetchWithGraphQL runs the GraphQL discovery and stores what it found. It
-// stores nothing and returns false when the discovery failed.
-func (g *GitlabInstance) fetchWithGraphQL(projectFilters, groupFilters map[string]struct{}, mirrorMapping *mirrorcfg.MirrorMapping) bool {
 	found, err := g.discover(projectFilters, groupFilters)
 	if err == nil && g.discovery.pullMirrorDetails {
 		err = g.addPullMirrorDetails(found, rootGroupFilters(groupFilters))
 	}
 
 	if err != nil {
-		zap.L().Warn("Could not find the groups and projects through the GraphQL API, listing them through the REST API instead", zap.String(RoleKey, g.Role), zap.Error(err))
-
-		return false
+		return fmt.Errorf("failed to find the groups and projects of the %s GitLab instance: %w", g.Role, err)
 	}
 
-	g.discovery.withGraphQL = true
 	g.storeDiscovery(found, projectFilters, groupFilters, mirrorMapping)
 
-	return true
+	return nil
 }
 
 // discover finds through the GraphQL API the groups and projects the filters
@@ -93,9 +58,8 @@ func (g *GitlabInstance) fetchWithGraphQL(projectFilters, groupFilters map[strin
 // Instead of listing every project and group of the instance, a run only reads
 // what its mapping is about.
 //
-// Like the REST listings, it leaves out the archived projects and the ones
-// scheduled for deletion (but see discoverProjects). A mapped group nested in
-// another mapped group is found through its ancestor.
+// It leaves out the archived projects and the ones scheduled for deletion. A
+// mapped group nested in another mapped group is found through its ancestor.
 func (g *GitlabInstance) discover(projectFilters, groupFilters map[string]struct{}) (*discovery, error) {
 	found := &discovery{groups: make(map[string]*gitlab.Group), projects: make(map[string]*gitlab.Project)}
 
@@ -243,8 +207,8 @@ func addGroupPage(data groupDiscoveryData, found *discovery, variables map[strin
 }
 
 // projectsDiscoveryQuery reads projects by full path (see discoverProjects).
-const projectsDiscoveryQuery = `query($fullPaths: [String!], $archived: ProjectArchived, $notAimedForDeletion: Boolean) {
-  projects(fullPaths: $fullPaths, first: 50, archived: $archived, notAimedForDeletion: $notAimedForDeletion) {
+const projectsDiscoveryQuery = `query($fullPaths: [String!]) {
+  projects(fullPaths: $fullPaths, first: 50, archived: EXCLUDE, notAimedForDeletion: true) {
     nodes { ...projectFields }
   }
 }
@@ -255,16 +219,10 @@ type projectsDiscoveryData struct {
 }
 
 // discoverProjects reads the projects at fullPaths (at most graphQLPathsPerQuery)
-// into found. The projects that do not exist are left out. So are the archived
-// ones and the ones scheduled for deletion, as the REST listing of a small
-// instance leaves them out; a big instance reads them, as GetProject does.
+// into found. The projects that do not exist, are archived or are scheduled for
+// deletion are left out.
 func (g *GitlabInstance) discoverProjects(fullPaths []string, found *discovery) error {
-	variables := map[string]any{"fullPaths": fullPaths, "archived": "EXCLUDE", "notAimedForDeletion": true}
-	if g.IsBig() {
-		variables["archived"], variables["notAimedForDeletion"] = "INCLUDE", false
-	}
-
-	data, err := graphQLQuery[projectsDiscoveryData](g, projectsDiscoveryQuery, variables)
+	data, err := graphQLQuery[projectsDiscoveryData](g, projectsDiscoveryQuery, map[string]any{"fullPaths": fullPaths})
 	if err != nil {
 		return fmt.Errorf("failed to read projects %s: %w", strings.Join(fullPaths, ", "), err)
 	}

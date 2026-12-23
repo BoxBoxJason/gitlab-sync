@@ -35,7 +35,7 @@ func (d *discovery) addProject(project *gitlab.Project) {
 	d.projects[project.PathWithNamespace] = project
 }
 
-// storeDiscovery stores what discover found, as the REST listings do: every
+// storeDiscovery stores what discover found: every
 // group and project under the closest mapped group it belongs to (see
 // closestGroupFilter), the mapped projects under no group. On the source, the
 // mapped groups and projects that were not found are reported.

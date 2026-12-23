@@ -184,43 +184,25 @@ func TestProcessFilters(t *testing.T) {
 func TestDryRun(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name       string
-		sourceSize string
-	}{
-		{
-			name:       "Dry Run Source Small",
-			sourceSize: InstanceSizeSmall,
+	sourceGitlabInstance := setupTestServer(t, RoleSource)
+	destinationGitlabInstance := setupTestServer(t, RoleDestination)
+	gitlabMirrorArgs := &mirrorcfg.MirrorMapping{
+		Projects: map[string]*mirrorcfg.MirroringOptions{
+			testProject.PathWithNamespace: {
+				DestinationPath: testProject.PathWithNamespace,
+				MirrorReleases:  new(true),
+			},
 		},
-		{
-			name:       "Dry Run Source Big",
-			sourceSize: InstanceSizeBig,
+		Groups: map[string]*mirrorcfg.MirroringOptions{
+			testGroup2.FullPath: {
+				DestinationPath: testGroup2.FullPath,
+				MirrorReleases:  new(true),
+			},
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			sourceGitlabInstance := setupTestServer(t, RoleSource, tt.sourceSize)
-			destinationGitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
-			gitlabMirrorArgs := &mirrorcfg.MirrorMapping{
-				Projects: map[string]*mirrorcfg.MirroringOptions{
-					testProject.PathWithNamespace: {
-						DestinationPath: testProject.PathWithNamespace,
-						MirrorReleases:  new(true),
-					},
-				},
-				Groups: map[string]*mirrorcfg.MirroringOptions{
-					testGroup2.FullPath: {
-						DestinationPath: testGroup2.FullPath,
-						MirrorReleases:  new(true),
-					},
-				},
-			}
-			sourceGitlabInstance.AddProject(testProject)
-			sourceGitlabInstance.AddGroup(testGroup2)
-			sourceGitlabInstance.AddGroup(testGroup2)
+	sourceGitlabInstance.AddProject(testProject)
+	sourceGitlabInstance.AddGroup(testGroup2)
+	sourceGitlabInstance.AddGroup(testGroup2)
 
-			destinationGitlabInstance.DryRun(sourceGitlabInstance, gitlabMirrorArgs)
-		})
-	}
+	destinationGitlabInstance.DryRun(sourceGitlabInstance, gitlabMirrorArgs)
 }

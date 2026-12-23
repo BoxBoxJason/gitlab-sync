@@ -12,10 +12,8 @@ import (
 )
 
 const (
-	groupsPerPage       = 100
-	subgroupWorkerCount = 2
-	ownerAccessLevel    = 50
-	groupUpdateTasks    = 2
+	ownerAccessLevel = 50
+	groupUpdateTasks = 2
 )
 
 // ============================================================ //

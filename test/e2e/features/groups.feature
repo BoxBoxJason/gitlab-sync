@@ -23,19 +23,6 @@ Feature: Mirroring groups
     And the destination contains no project "elsewhere/c"
     And the destination project "team/sub/b" has the same refs as the source project "team/sub/b"
 
-  @observed
-  Scenario: without the GraphQL API, a group of a big source is read subgroup by subgroup
-    Given the mirror mapping:
-      """
-      {"groups": {"{source}/team": {"destination_path": "{destination}/team"}}}
-      """
-    And the source answers 404 on POST /api/graphql
-    When I run gitlab-sync with "--source-big"
-    Then the exit code is 0
-    And the source received no GET request on "/api/v4/projects"
-    And the source received a GET request on "/api/v4/groups/*/subgroups"
-    And the destination contains the project "team/sub/b"
-
   Scenario: a project mapped on its own wins over its group
     Given the destination has the group "other"
     And the mirror mapping:

@@ -13,7 +13,7 @@ import (
 func TestFetchProjectIssues(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Fetch Project Issues", func(t *testing.T) {
 		t.Parallel()
 
@@ -30,7 +30,7 @@ func TestFetchProjectIssues(t *testing.T) {
 func TestMirrorIssue(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleSource)
 	t.Run("Mirror Issue", func(t *testing.T) {
 		t.Parallel()
 
@@ -87,7 +87,7 @@ func TestMirrorIssueClosesTheCreatedIssue(t *testing.T) {
 func TestCloseIssue(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Close Issue", func(t *testing.T) {
 		t.Parallel()
 
@@ -99,8 +99,8 @@ func TestCloseIssue(t *testing.T) {
 }
 
 func TestMirrorIssues(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
-	sourceGitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
-	destinationGitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	sourceGitlabInstance := setupTestServer(t, RoleSource)
+	destinationGitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Mirror Issues", func(t *testing.T) {
 		helpers.ResetReported()
 		t.Cleanup(helpers.ResetReported)

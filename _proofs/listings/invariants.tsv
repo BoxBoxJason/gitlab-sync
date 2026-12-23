@@ -1,8 +1,3 @@
 # id	proof	file	function	statement
-every-page-is-read	lean	internal/mirroring/projects_fetch.go	FetchAllProjectsSmallInstance	A paginated listing is read to its last page, whatever total the server reports.
-every-page-is-read	lean	internal/mirroring/projects_fetch.go	FetchAndProcessGroupProjects	A paginated listing is read to its last page, whatever total the server reports.
-every-page-is-read	lean	internal/mirroring/groups_fetch.go	FetchAllGroupsSmallInstance	A paginated listing is read to its last page, whatever total the server reports.
-every-page-is-read	lean	internal/mirroring/groups_fetch.go	FetchAndProcessGroupSubgroups	A paginated listing is read to its last page, whatever total the server reports.
 every-page-is-read	lean	internal/mirroring/releases.go	FetchProjectReleases	A paginated listing is read to its last page, whatever total the server reports.
-partial-listing-is-reported	lean	internal/mirroring/projects_fetch.go	FetchAndProcessProjectsSmallInstance	A project listing that fails part way is reported in the exit code.
 every-page-is-read	lean	internal/mirroring/protected_branches.go	fetchProtectedBranches	A paginated listing is read to its last page, whatever total the server reports.

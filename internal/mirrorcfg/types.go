@@ -49,11 +49,9 @@ type ParserArgs struct {
 	GitConcurrency             int
 	ForcePremium               bool
 	ForceNonPremium            bool
-	DestinationGitlabIsBig     bool
 	Verbose                    bool
 	NoPrompt                   bool
 	DryRun                     bool
-	SourceGitlabIsBig          bool
 	ExitSuccessOnNonBlocking   bool
 	ImportNewRepositories      bool
 	OverwriteProtectedBranches bool

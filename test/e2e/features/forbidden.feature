@@ -28,39 +28,6 @@ Feature: Being refused access
       | unknown token      | the source token is unknown to the instance        | 401    |
       | insufficient scope | the source token only has the scope "read_repository" | 403    |
 
-  # GitLab hides what a user may not see (404), so the 403 is injected; the
-  # GraphQL API, which would leave the project out, is made unavailable.
-  @observed
-  Scenario: one project is forbidden, the others are mirrored
-    Given the source answers 404 on POST /api/graphql
-    And the source answers 403 on GET /api/v4/projects/{source}/team/a
-    When I run gitlab-sync with "--source-big"
-    Then the exit code is not 0
-    And the output matches "failed to retrieve project {source}/team/a"
-    And the destination contains the project "mirror/b"
-    And the destination project "mirror/b" has the same refs as the source project "team/b"
-    And the destination contains no project "mirror/a"
-
-  @observed
-  Scenario: one group is forbidden
-    Given the source has the project "other/c" with a commit on "main"
-    And the source group "team" has an avatar
-    And the source group "other" has an avatar
-    And the mirror mapping:
-      """
-      {"groups": {
-        "{source}/team": {"destination_path": "{destination}/team"},
-        "{source}/other": {"destination_path": "{destination}/other"}
-      }}
-      """
-    And the source answers 404 on POST /api/graphql
-    And the source answers 403 on GET /api/v4/groups/{source}/team
-    When I run gitlab-sync with "--source-big"
-    Then the exit code is not 0
-    And the output matches "failed to retrieve group {source}/team"
-    And the destination contains the project "other/c"
-    And the destination contains no project "team/a"
-
   Scenario: the destination token cannot create projects
     Given the destination token only has the scope "read_api"
     When I run gitlab-sync

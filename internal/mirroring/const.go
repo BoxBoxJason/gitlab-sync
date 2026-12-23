@@ -8,11 +8,4 @@ const (
 	RoleSource = "source"
 	// RoleDestination is the destination GitLab instance role value.
 	RoleDestination = "destination"
-
-	// InstanceSizeKey is the logging key for GitLab instance size.
-	InstanceSizeKey = "size"
-	// InstanceSizeSmall is the identifier for small instances.
-	InstanceSizeSmall = "small"
-	// InstanceSizeBig is the identifier for big instances.
-	InstanceSizeBig = "big"
 )

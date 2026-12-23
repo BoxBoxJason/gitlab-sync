@@ -24,7 +24,7 @@ Feature: The source does not have what the mapping asks for
         "{source}/team/gone": {"destination_path": "{destination}/mirror/gone"}
       }}
       """
-    When I run gitlab-sync with "--source-big"
+    When I run gitlab-sync
     Then the exit code is not 0
     And the output matches "failed to retrieve project {source}/team/gone"
     And the destination project "mirror/a" has the same refs as the source project "team/a"
@@ -36,7 +36,7 @@ Feature: The source does not have what the mapping asks for
       """
       {"groups": {"{source}/nowhere": {"destination_path": "{destination}/mirror/nowhere"}}}
       """
-    When I run gitlab-sync with "--source-big"
+    When I run gitlab-sync
     Then the exit code is not 0
     And the output matches "failed to retrieve group {source}/nowhere"
     And the destination received no POST request on "/api/v4/projects"
@@ -51,7 +51,7 @@ Feature: The source does not have what the mapping asks for
         "{source}/team": {"destination_path": "{destination}/team"}
       }}
       """
-    When I run gitlab-sync with "--source-big"
+    When I run gitlab-sync
     Then the exit code is not 0
     And the output matches "failed to retrieve group {source}/nowhere"
     And the destination project "team/a" has the same refs as the source project "team/a"

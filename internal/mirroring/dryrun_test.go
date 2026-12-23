@@ -28,10 +28,12 @@ func TestDryRunListsCICDCatalogRemovals(t *testing.T) { //nolint:paralleltest //
 			source.AddProject(testProject)
 
 			mux, destination := setupEmptyTestServer(t, RoleDestination)
-			edits := catalogEdits(mux, tt.actual, http.StatusOK, http.StatusOK)
+			edits := catalogEdits(mux, http.StatusOK)
 
 			if !tt.missing {
-				destination.AddProject(testProject)
+				project := *testProject
+				project.CICDCatalogEnabled = tt.actual
+				destination.AddProject(&project)
 			}
 
 			output, err := os.Create(filepath.Join(t.TempDir(), "stdout"))

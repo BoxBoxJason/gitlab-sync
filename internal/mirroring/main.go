@@ -1,6 +1,7 @@
 package mirroring
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,6 @@ import (
 )
 
 const (
-	initialFetchWorkers  = 2
 	processFilterWorkers = 2
 )
 
@@ -27,11 +27,6 @@ type mirroringInstances struct {
 }
 
 func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroringInstances, error) {
-	sourceGitlabSize := InstanceSizeSmall
-	if gitlabMirrorArgs.SourceGitlabIsBig {
-		sourceGitlabSize = InstanceSizeBig
-	}
-
 	apiSlots := sharedAPISlots(gitlabMirrorArgs.SourceGitlabURL, gitlabMirrorArgs.DestinationGitlabURL, gitlabMirrorArgs.APIConcurrency)
 
 	sourceGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
@@ -41,17 +36,11 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		MaxRetries:     gitlabMirrorArgs.Retry,
 		APIConcurrency: gitlabMirrorArgs.APIConcurrency,
 		// No GitConcurrency: the destination runs the clones and pushes, so it holds the git bound.
-		InstanceSize: sourceGitlabSize,
-		UserAgent:    gitlabMirrorArgs.UserAgent,
-		apiSlots:     apiSlots,
+		UserAgent: gitlabMirrorArgs.UserAgent,
+		apiSlots:  apiSlots,
 	})
 	if err != nil {
 		return mirroringInstances{}, err
-	}
-
-	destinationGitlabSize := InstanceSizeSmall
-	if gitlabMirrorArgs.DestinationGitlabIsBig {
-		destinationGitlabSize = InstanceSizeBig
 	}
 
 	destinationGitlabInstance, err := buildGitlabInstance(&GitlabInstanceOpts{
@@ -61,7 +50,6 @@ func createMirroringInstances(gitlabMirrorArgs *mirrorcfg.ParserArgs) (mirroring
 		MaxRetries:     gitlabMirrorArgs.Retry,
 		APIConcurrency: gitlabMirrorArgs.APIConcurrency,
 		GitConcurrency: gitlabMirrorArgs.GitConcurrency,
-		InstanceSize:   destinationGitlabSize,
 		UserAgent:      gitlabMirrorArgs.UserAgent,
 		apiSlots:       apiSlots,
 	})
@@ -87,10 +75,10 @@ func setPullMirrorAvailability(destinationGitlabInstance *GitlabInstance, gitlab
 	case err != nil:
 		return err
 	case pullMirrorAvailable:
-		zap.L().Info("GitLab instance is compatible with the pull mirroring process", zap.String(RoleKey, destinationGitlabInstance.Role), zap.String(InstanceSizeKey, destinationGitlabInstance.InstanceSize))
+		zap.L().Info("GitLab instance is compatible with the pull mirroring process", zap.String(RoleKey, destinationGitlabInstance.Role))
 	default:
-		zap.L().Warn("Destination GitLab instance is not compatible with the pull mirroring process (requires a >= 17.6 ; >= Premium destination GitLab instance)", zap.String(RoleKey, destinationGitlabInstance.Role), zap.String(InstanceSizeKey, destinationGitlabInstance.InstanceSize))
-		zap.L().Warn("Will use local pull / push mirroring instead (takes a lot longer)", zap.String(RoleKey, destinationGitlabInstance.Role), zap.String(InstanceSizeKey, destinationGitlabInstance.InstanceSize))
+		zap.L().Warn("Destination GitLab instance is not compatible with the pull mirroring process (requires a >= 17.6 ; >= Premium destination GitLab instance)", zap.String(RoleKey, destinationGitlabInstance.Role))
+		zap.L().Warn("Will use local pull / push mirroring instead (takes a lot longer)", zap.String(RoleKey, destinationGitlabInstance.Role))
 	}
 
 	destinationGitlabInstance.PullMirrorAvailable = pullMirrorAvailable
@@ -128,30 +116,24 @@ func setupGitCache(destinationGitlabInstance *GitlabInstance, gitlabMirrorArgs *
 	return nil
 }
 
-func fetchInitialData(
-	sourceGitlabInstance *GitlabInstance,
-	destinationGitlabInstance *GitlabInstance,
-	gitlabMirrorArgs *mirrorcfg.ParserArgs,
-	sourceProjectFilters map[string]struct{},
-	sourceGroupFilters map[string]struct{},
-	destinationProjectFilters map[string]struct{},
-	destinationGroupFilters map[string]struct{},
-) {
-	var waitGroup sync.WaitGroup
-	waitGroup.Add(initialFetchWorkers)
+// fetchInitialData finds the mapped groups and projects of both instances. A
+// failure on either side is an error: mirroring from a partial view would create
+// again what the destination already has.
+func fetchInitialData(source, destination *GitlabInstance, mirrorMapping *mirrorcfg.MirrorMapping, filters *mirrorFilters) error {
+	var (
+		waitGroup                 sync.WaitGroup
+		sourceErr, destinationErr error
+	)
 
-	go func() {
-		defer waitGroup.Done()
-
-		sourceGitlabInstance.FetchAll(sourceProjectFilters, sourceGroupFilters, gitlabMirrorArgs.MirrorMapping)
-	}()
-	go func() {
-		defer waitGroup.Done()
-
-		destinationGitlabInstance.FetchAll(destinationProjectFilters, destinationGroupFilters, gitlabMirrorArgs.MirrorMapping)
-	}()
-
+	waitGroup.Go(func() {
+		sourceErr = source.FetchAll(filters.sourceProjects, filters.sourceGroups, mirrorMapping)
+	})
+	waitGroup.Go(func() {
+		destinationErr = destination.FetchAll(filters.destinationProjects, filters.destinationGroups, mirrorMapping)
+	})
 	waitGroup.Wait()
+
+	return errors.Join(sourceErr, destinationErr)
 }
 
 // MirrorGitlabs is the main function that handles the mirroring process between two GitLab instances.
@@ -206,15 +188,13 @@ func MirrorGitlabs(gitlabMirrorArgs *mirrorcfg.ParserArgs) {
 	}
 
 	filters := processFilters(gitlabMirrorArgs.MirrorMapping)
-	fetchInitialData(
-		sourceGitlabInstance,
-		destinationGitlabInstance,
-		gitlabMirrorArgs,
-		filters.sourceProjects,
-		filters.sourceGroups,
-		filters.destinationProjects,
-		filters.destinationGroups,
-	)
+
+	err = fetchInitialData(sourceGitlabInstance, destinationGitlabInstance, gitlabMirrorArgs.MirrorMapping, &filters)
+	if err != nil {
+		helpers.ReportBlocking(err)
+
+		return
+	}
 
 	endFetchPhase()
 

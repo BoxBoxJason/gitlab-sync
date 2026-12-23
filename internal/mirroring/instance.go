@@ -23,8 +23,7 @@ const (
 	// UltimatePlan is the GitLab ultimate plan name.
 	UltimatePlan = "ultimate"
 	// PremiumPlan is the GitLab premium plan name.
-	PremiumPlan      = "premium"
-	fetchWorkerCount = 2
+	PremiumPlan = "premium"
 )
 
 // GitlabInstance is a GitLab instance (source or destination) with its API client, git access and caches.
@@ -45,15 +44,14 @@ type GitlabInstance struct {
 	repositoryImport *repositoryImport
 	// protections, when not nil, has the pushes overwrite and delete the
 	// protected branches (see --overwrite-protected-branches).
-	protections  *openedProtections
-	Projects     map[string]*gitlab.Project
-	Groups       map[string]*gitlab.Group
-	Role         string
-	InstanceSize string
-	discovery    discoveryState
-	UserID       int64
-	muProjects   sync.RWMutex
-	muGroups     sync.RWMutex
+	protections *openedProtections
+	Projects    map[string]*gitlab.Project
+	Groups      map[string]*gitlab.Group
+	Role        string
+	discovery   discoveryState
+	UserID      int64
+	muProjects  sync.RWMutex
+	muGroups    sync.RWMutex
 	// muEnsureGroups serializes the creation of missing parent groups (see EnsureParentNamespaceID).
 	muEnsureGroups      sync.Mutex
 	PullMirrorAvailable bool
@@ -63,11 +61,10 @@ type GitlabInstance struct {
 type GitlabInstanceOpts struct {
 	// apiSlots, when set, are the API request slots shared with another instance
 	// of the same server (see sharedAPISlots); its capacity replaces APIConcurrency.
-	apiSlots     chan struct{}
-	GitlabURL    string
-	GitlabToken  string
-	Role         string
-	InstanceSize string
+	apiSlots    chan struct{}
+	GitlabURL   string
+	GitlabToken string
+	Role        string
 	// UserAgent is sent with every API and git request. Empty keeps the library defaults.
 	UserAgent  string
 	MaxRetries int
@@ -107,12 +104,11 @@ func buildGitlabInstance(initArgs *GitlabInstanceOpts) (*GitlabInstance, error) 
 	gitlabClient.HTTPClient().CheckRedirect = checkRedirect
 
 	gitlabInstance := &GitlabInstance{
-		Gitlab:       gitlabClient,
-		Projects:     make(map[string]*gitlab.Project),
-		Groups:       make(map[string]*gitlab.Group),
-		Role:         initArgs.Role,
-		InstanceSize: initArgs.InstanceSize,
-		GitAuth:      helpers.WithUserAgent(helpers.BuildHTTPAuth("", initArgs.GitlabToken), initArgs.UserAgent),
+		Gitlab:   gitlabClient,
+		Projects: make(map[string]*gitlab.Project),
+		Groups:   make(map[string]*gitlab.Group),
+		Role:     initArgs.Role,
+		GitAuth:  helpers.WithUserAgent(helpers.BuildHTTPAuth("", initArgs.GitlabToken), initArgs.UserAgent),
 
 		assetTransfers: make(chan struct{}, releaseAssetTransferWorkers),
 	}
@@ -181,12 +177,6 @@ func (g *GitlabInstance) ProjectsLen() int {
 	defer g.muProjects.RUnlock()
 
 	return len(g.Projects)
-}
-
-// IsBig checks if the GitLab instance is of size "big".
-// It returns true if the InstanceSize is "big", otherwise false.
-func (g *GitlabInstance) IsBig() bool {
-	return g.InstanceSize == InstanceSizeBig
 }
 
 // IsSource checks if the GitLab instance is a source instance.

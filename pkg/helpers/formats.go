@@ -8,26 +8,6 @@ import (
 	"time"
 )
 
-// MatchPathAgainstFilters matches path against the filters.
-//   - A path in allowList matches, with an empty prefix.
-//   - A path that is an entry of prefixList, or below one, matches, with the
-//     deepest such entry as prefix.
-//
-//proof:paths/closest-group-filter
-func MatchPathAgainstFilters(path string, allowList, prefixList map[string]struct{}) (string, bool) {
-	if _, ok := allowList[path]; ok {
-		return "", true
-	}
-
-	for current := path; current != ""; current = current[:max(strings.LastIndex(current, "/"), 0)] {
-		if _, ok := prefixList[current]; ok {
-			return current, true
-		}
-	}
-
-	return "", false
-}
-
 // Deref safely dereferences a pointer of any type, returning a default value if the pointer is nil.
 func Deref[T any](ptr *T, defaultValue T) T {
 	if ptr == nil {

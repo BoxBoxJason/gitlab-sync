@@ -2,5 +2,3 @@
 closest-group-filter	lean	internal/mirroring/discover_store.go	closestGroupFilter	Returns the deepest group filter at or above a path, and none when there is none.
 root-filters-cover	lean	internal/mirroring/discover_store.go	rootGroupFilters	Every group filter is under exactly one root.
 parents-sort-first	lean	internal/mirroring/groups.go	CreateGroups	Sorted destination paths list a parent before its children.
-closest-group-filter	lean	pkg/helpers/formats.go	MatchPathAgainstFilters	The REST listings match the deepest group filter at or above a path, by whole segments.
-nested-options-ignore-origin	lean	internal/mirroring/groups_fetch.go	closestMappedGroup	What a recursive fetch stores takes the options of the closest configured group, whatever it started from.

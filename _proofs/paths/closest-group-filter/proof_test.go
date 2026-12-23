@@ -6,8 +6,6 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
-
-	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
 // closestFilterPaths returns every path of up to 3 segments. Some segments are prefixes of others.
@@ -29,7 +27,7 @@ func closestFilterPaths() []string {
 	return paths
 }
 
-// TestProofClosestGroupFilter looks every path up in random filters: both functions return the longest filter that is
+// TestProofClosestGroupFilter looks every path up in random filters: closestGroupFilter returns the longest filter that is
 // the path or an ancestor of it, and nothing when there is none.
 func TestProofClosestGroupFilter(t *testing.T) {
 	t.Parallel()
@@ -54,14 +52,6 @@ func TestProofClosestGroupFilter(t *testing.T) {
 
 			if got, ok := closestGroupFilter(path, filters); got != want || ok != (want != "") {
 				t.Fatalf("closestGroupFilter(%q, %v) = %q, %t, want %q", path, filters, got, ok, want)
-			}
-
-			if got, ok := helpers.MatchPathAgainstFilters(path, nil, filters); got != want || ok != (want != "") {
-				t.Fatalf("MatchPathAgainstFilters(%q, %v) = %q, %t, want %q", path, filters, got, ok, want)
-			}
-
-			if got, ok := helpers.MatchPathAgainstFilters(path, map[string]struct{}{path: {}}, filters); got != "" || !ok {
-				t.Fatalf("MatchPathAgainstFilters(%q) = %q, %t for an allowed path", path, got, ok)
 			}
 		}
 	}

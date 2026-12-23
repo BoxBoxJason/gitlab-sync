@@ -32,11 +32,10 @@ func TestNewGitlabInstance(t *testing.T) {
 	})
 
 	instance, err := NewGitlabInstance(&GitlabInstanceOpts{
-		GitlabURL:    server.URL,
-		GitlabToken:  "test-token",
-		Role:         RoleSource,
-		MaxRetries:   3,
-		InstanceSize: InstanceSizeSmall,
+		GitlabURL:   server.URL,
+		GitlabToken: "test-token",
+		Role:        RoleSource,
+		MaxRetries:  3,
 	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)

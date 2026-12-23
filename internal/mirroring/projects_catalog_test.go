@@ -1,7 +1,6 @@
 package mirroring
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,21 +15,15 @@ import (
 	"github.com/boxboxjason/gitlab-sync/pkg/helpers"
 )
 
-// catalogEdits serves testProject on mux, answering getStatus when it is read, in the
-// CI/CD catalog when inCatalog is set, and editStatus when it is edited. It returns a function listing the catalog states it was asked to take.
-func catalogEdits(mux *http.ServeMux, inCatalog bool, getStatus, editStatus int) func() []bool {
+// catalogEdits serves testProject on mux, answering editStatus when it is edited. It returns a
+// function listing the catalog states it was asked to take.
+func catalogEdits(mux *http.ServeMux, editStatus int) func() []bool {
 	var (
 		edits   []bool
 		editsMu sync.Mutex
 	)
 
 	mux.HandleFunc(fmt.Sprintf("/api/v4/projects/%d", testProject.ID), func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			writeJSONResponse(w, getStatus, fmt.Sprintf(`{"id": %d, "cicd_catalog_enabled": %t}`, testProject.ID, inCatalog))
-
-			return
-		}
-
 		var body struct {
 			CICDCatalogEnabled *bool `json:"cicd_catalog_enabled"`
 		}
@@ -96,21 +89,13 @@ func TestSyncCICDCatalog(t *testing.T) {
 	tests := []struct {
 		name  string
 		edits []bool
-		// getStatus is the answer to getting the project, 200 when unset.
-		getStatus int
-		// found is the state the project was found with, actual the one getting it tells.
-		found, actual, withGraphQL, enabled bool
+		// found is the state the project was found with.
+		found, enabled bool
 	}{
-		{name: "enable, listed", enabled: true, edits: []bool{true}},
-		{name: "enable, already in the catalog", actual: true, enabled: true},
-		{name: "enable, discovered out of the catalog", withGraphQL: true, enabled: true, edits: []bool{true}},
-		{name: "enable, discovered in the catalog", withGraphQL: true, found: true, actual: true, enabled: true},
-		{name: "enable, unreadable", getStatus: http.StatusForbidden, enabled: true, edits: []bool{true}},
-		{name: "disable, listed", actual: true, edits: []bool{false}},
+		{name: "enable, out of the catalog", enabled: true, edits: []bool{true}},
+		{name: "enable, already in the catalog", found: true, enabled: true},
+		{name: "disable, in the catalog", found: true, edits: []bool{false}},
 		{name: "disable, already out of the catalog"},
-		{name: "disable, discovered in the catalog", withGraphQL: true, found: true, actual: true, edits: []bool{false}},
-		{name: "disable, discovered out of the catalog", withGraphQL: true},
-		{name: "disable, unreadable", getStatus: http.StatusForbidden, edits: []bool{false}},
 	}
 
 	for _, tt := range tests {
@@ -118,8 +103,7 @@ func TestSyncCICDCatalog(t *testing.T) {
 			t.Parallel()
 
 			mux, instance := setupEmptyTestServer(t, RoleDestination)
-			instance.discovery.withGraphQL = tt.withGraphQL
-			edits := catalogEdits(mux, tt.actual, cmp.Or(tt.getStatus, http.StatusOK), http.StatusOK)
+			edits := catalogEdits(mux, http.StatusOK)
 
 			err := instance.SyncCICDCatalog(&gitlab.Project{ID: testProject.ID, CICDCatalogEnabled: tt.found}, &mirrorcfg.MirroringOptions{CICDCatalog: &tt.enabled})
 			if err != nil {
@@ -138,9 +122,9 @@ func TestSyncCICDCatalogReportsRefusal(t *testing.T) {
 
 	for enabled, want := range map[bool]string{true: "failed to add project", false: "failed to remove project"} {
 		mux, instance := setupEmptyTestServer(t, RoleDestination)
-		catalogEdits(mux, !enabled, http.StatusOK, http.StatusBadRequest)
+		catalogEdits(mux, http.StatusBadRequest)
 
-		err := instance.SyncCICDCatalog(&gitlab.Project{ID: testProject.ID}, &mirrorcfg.MirroringOptions{CICDCatalog: &enabled})
+		err := instance.SyncCICDCatalog(&gitlab.Project{ID: testProject.ID, CICDCatalogEnabled: !enabled}, &mirrorcfg.MirroringOptions{CICDCatalog: &enabled})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("SyncCICDCatalog(%t) error = %v, want %q", enabled, err, want)
 		}
@@ -173,8 +157,7 @@ func TestSyncCICDCatalogWithoutOwnerRole(t *testing.T) {
 			t.Parallel()
 
 			mux, instance := setupEmptyTestServer(t, RoleDestination)
-			instance.discovery.withGraphQL = true
-			edits := catalogEdits(mux, true, http.StatusOK, tt.editStatus)
+			edits := catalogEdits(mux, tt.editStatus)
 
 			catalogRemovals(t, mux, refusal)
 
@@ -211,8 +194,7 @@ func TestSyncCICDCatalogRemovesOnOlderInstance(t *testing.T) {
 			t.Parallel()
 
 			mux, instance := setupEmptyTestServer(t, RoleDestination)
-			instance.discovery.withGraphQL = true
-			catalogEdits(mux, true, http.StatusOK, http.StatusBadRequest)
+			catalogEdits(mux, http.StatusBadRequest)
 			removed := catalogRemovals(t, mux, tt.answer)
 
 			project := *testProject
@@ -249,7 +231,7 @@ func TestUpdateProjectReconcilesCICDCatalog(t *testing.T) { //nolint:paralleltes
 		t.Run(tt.name, func(t *testing.T) {
 			_, source := setupEmptyTestServer(t, RoleSource)
 			mux, destination := setupEmptyTestServer(t, RoleDestination)
-			edits := catalogEdits(mux, !tt.want, http.StatusOK, http.StatusOK)
+			edits := catalogEdits(mux, http.StatusOK)
 
 			project := *testProject
 			project.CICDCatalogEnabled = !tt.want

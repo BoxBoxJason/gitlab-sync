@@ -2,6 +2,7 @@ package mirroring
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -181,10 +182,10 @@ func TestFetchAllThroughGraphQL(t *testing.T) {
 	})
 
 	mapping := discoveryMapping()
-	instance.FetchAll(map[string]struct{}{"else/app": {}}, map[string]struct{}{"team": {}}, mapping)
 
-	if !instance.discovery.withGraphQL {
-		t.Error("the discovery did not go through GraphQL")
+	err := instance.FetchAll(map[string]struct{}{"else/app": {}}, map[string]struct{}{"team": {}}, mapping)
+	if err != nil {
+		t.Fatalf("FetchAll: %v", err)
 	}
 
 	if got := server.queries.Load(); got != 3 {
@@ -213,61 +214,6 @@ func TestFetchAllThroughGraphQL(t *testing.T) {
 	}
 }
 
-func TestFetchAllFallsBackToREST(t *testing.T) {
-	t.Parallel()
-
-	instance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
-
-	instance.FetchAll(map[string]struct{}{testProject.PathWithNamespace: {}}, map[string]struct{}{}, &mirrorcfg.MirrorMapping{})
-
-	if instance.discovery.withGraphQL {
-		t.Error("the discovery claims GraphQL, which the server does not serve")
-	}
-
-	if instance.GetProject(testProject.PathWithNamespace) == nil {
-		t.Errorf("project %s was not found through the REST fallback", testProject.PathWithNamespace)
-	}
-}
-
-func TestFetchAllFallsBackOnGraphQLErrors(t *testing.T) {
-	t.Parallel()
-
-	mux, instance := setupEmptyTestServer(t, RoleSource)
-
-	mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			writeMethodNotAllowed(w)
-
-			return
-		}
-
-		writeJSONResponse(w, http.StatusOK, `{"data": null, "errors": [{"message": "Field 'notAimedForDeletion' doesn't accept argument"}]}`)
-	})
-
-	listed := false
-
-	mux.HandleFunc("/api/v4/projects", func(w http.ResponseWriter, r *http.Request) {
-		if !requireGet(w, r) {
-			return
-		}
-
-		listed = true
-
-		writeJSONResponse(w, http.StatusOK, "["+testProjectString+"]")
-	})
-	mux.HandleFunc("/api/v4/groups", func(w http.ResponseWriter, r *http.Request) {
-		if requireGet(w, r) {
-			writeJSONResponse(w, http.StatusOK, "[]")
-		}
-	})
-
-	instance.FetchAll(map[string]struct{}{testProject.PathWithNamespace: {}}, map[string]struct{}{}, &mirrorcfg.MirrorMapping{})
-
-	if instance.discovery.withGraphQL || !listed || instance.GetProject(testProject.PathWithNamespace) == nil {
-		t.Errorf("GraphQL errors did not fall back to the REST listing (graphql = %t, listed = %t)", instance.discovery.withGraphQL, listed)
-	}
-}
-
 func TestDiscoveryReportsWhatTheSourceMisses(t *testing.T) { //nolint:paralleltest // reads the process-wide error tally
 	t.Cleanup(helpers.ResetReported)
 	helpers.ResetReported()
@@ -277,10 +223,52 @@ func TestDiscoveryReportsWhatTheSourceMisses(t *testing.T) { //nolint:parallelte
 	server := &graphQLServer{answers: map[string]string{"group gone@": `{"data": {"group": null, "pages": null}}`, "projects(fullPaths": `{"data": {"projects": {"nodes": []}}}`}}
 	mux.HandleFunc("/api/graphql", server.handle(t))
 
-	instance.FetchAll(map[string]struct{}{"else/gone": {}}, map[string]struct{}{"gone": {}}, &mirrorcfg.MirrorMapping{})
+	err := instance.FetchAll(map[string]struct{}{"else/gone": {}}, map[string]struct{}{"gone": {}}, &mirrorcfg.MirrorMapping{})
+	if err != nil {
+		t.Fatalf("FetchAll: %v", err)
+	}
 
 	if helpers.ExitCode() == 0 {
 		t.Error("a mapped group and project missing from the source were not reported")
+	}
+}
+
+// TestFetchInitialDataFailsOnGraphQLErrors checks that a discovery failing on
+// either side fails the fetch, and stores nothing for that side.
+func TestFetchInitialDataFailsOnGraphQLErrors(t *testing.T) {
+	t.Parallel()
+
+	const refusal = `{"data": null, "errors": [{"message": "Field 'projects' doesn't accept argument 'notAimedForDeletion'"}]}`
+
+	for _, failing := range []string{RoleSource, RoleDestination} {
+		instances := map[string]*GitlabInstance{}
+
+		for _, role := range []string{RoleSource, RoleDestination} {
+			mux, instance := setupEmptyTestServer(t, role)
+			instances[role] = instance
+
+			answer := alonePage
+			if role == failing {
+				answer = refusal
+			}
+
+			mux.HandleFunc("/api/graphql", func(w http.ResponseWriter, r *http.Request) {
+				_ = r
+
+				writeJSONResponse(w, http.StatusOK, answer)
+			})
+		}
+
+		filters := &mirrorFilters{sourceProjects: map[string]struct{}{"else/app": {}}, destinationProjects: map[string]struct{}{"else/app": {}}}
+
+		err := fetchInitialData(instances[RoleSource], instances[RoleDestination], discoveryMapping(), filters)
+		if !errors.Is(err, errGraphQL) || !strings.Contains(err.Error(), failing+" GitLab instance") {
+			t.Errorf("fetchInitialData with a failing %s = %v, want a GraphQL error naming it", failing, err)
+		}
+
+		if stored := instances[failing].ProjectsLen(); stored != 0 {
+			t.Errorf("the failing %s stored %d project(s)", failing, stored)
+		}
 	}
 }
 

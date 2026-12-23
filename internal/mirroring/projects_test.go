@@ -42,7 +42,7 @@ func TestCreateProjectClaimOwnershipOption(t *testing.T) { //nolint:paralleltest
 
 	for _, tc := range tests { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
 		t.Run(tc.name, func(t *testing.T) {
-			sourceGitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
+			sourceGitlabInstance := setupTestServer(t, RoleSource)
 			sourceGitlabInstance.AddProject(testProject2)
 
 			mux, destinationGitlabInstance := setupEmptyTestServer(t, RoleDestination)

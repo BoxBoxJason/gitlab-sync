@@ -71,12 +71,7 @@ func (g *GitlabInstance) dryRunProject(sourceGitlabInstance *GitlabInstance, sou
 // dryRunCICDCatalog prints that the destination project would be removed from the CI/CD catalog, when it would.
 func (g *GitlabInstance) dryRunCICDCatalog(copyOptions *mirrorcfg.MirroringOptions) error {
 	project := g.GetProject(copyOptions.DestinationPath)
-	if project == nil || copyOptions.InCICDCatalog() {
-		return nil
-	}
-
-	inCatalog := g.cicdCatalogState(project)
-	if inCatalog == nil || !*inCatalog {
+	if project == nil || copyOptions.InCICDCatalog() || !project.CICDCatalogEnabled {
 		return nil
 	}
 

@@ -93,14 +93,6 @@ var (
 		%s
 	]`, testProjectString, testProject2String)
 
-	// invalidProject is an invalid project used for testing.
-	invalidProject = &gitlab.Project{
-		Name:              "Invalid Project",
-		PathWithNamespace: "test/group/invalid_project",
-		ID:                -1,
-		Path:              "invalid_project",
-	}
-
 	// testGroup is a test group used in unit tests.
 	testGroup = &gitlab.Group{
 		Name:     "Test Group",
@@ -165,11 +157,10 @@ func setupEmptyTestServer(t *testing.T, role string) (*http.ServeMux, *GitlabIns
 	})
 
 	gitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
-		GitlabURL:    server.URL,
-		GitlabToken:  "test-token",
-		Role:         role,
-		InstanceSize: InstanceSizeSmall,
-		MaxRetries:   0,
+		GitlabURL:   server.URL,
+		GitlabToken: "test-token",
+		Role:        role,
+		MaxRetries:  0,
 	})
 	if err != nil {
 		t.Fatalf("Failed to create client: %v", err)
@@ -181,7 +172,7 @@ func setupEmptyTestServer(t *testing.T, role string) (*http.ServeMux, *GitlabIns
 // setup sets up a test HTTP server along with a gitlab.Client that is
 // configured to talk to that test server.  Tests should register handlers on
 // mux which provide mock responses for the API method being tested.
-func setupTestServer(t *testing.T, role, instanceSize string) *GitlabInstance {
+func setupTestServer(t *testing.T, role string) *GitlabInstance {
 	t.Helper()
 
 	// mux is the HTTP request multiplexer used with the test server.
@@ -213,11 +204,10 @@ func setupTestServer(t *testing.T, role, instanceSize string) *GitlabInstance {
 	})
 
 	gitlabInstance, err := NewGitlabInstance(&GitlabInstanceOpts{
-		GitlabURL:    server.URL,
-		GitlabToken:  "test-token",
-		Role:         role,
-		InstanceSize: instanceSize,
-		MaxRetries:   0,
+		GitlabURL:   server.URL,
+		GitlabToken: "test-token",
+		Role:        role,
+		MaxRetries:  0,
 	})
 	if err != nil {
 		t.Fatalf("Failed to create client: %v", err)

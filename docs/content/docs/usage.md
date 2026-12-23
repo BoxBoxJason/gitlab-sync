@@ -24,12 +24,10 @@ The full `--help` output of the CLI is available in the [CLI reference]({{< relr
 | `--dry-run` | N/A | No | Perform a dry run without making any changes |
 | `--source-url` | `SOURCE_GITLAB_URL` | Yes | URL of the source GitLab instance |
 | `--source-token` | `SOURCE_GITLAB_TOKEN` | No | Access token for the source GitLab instance |
-| `--source-big` | `SOURCE_GITLAB_BIG` | No | Only used when the source GraphQL API cannot answer (see [how groups and projects are found](#how-groups-and-projects-are-found)): read the mapped groups and projects one by one instead of listing every project of the source instance (default: false, any non-empty value of the environment variable enables it) |
 | `--destination-url` | `DESTINATION_GITLAB_URL` | Yes | URL of the destination GitLab instance |
 | `--destination-force-freemium` or `-f` | N/A | No | Force the destination GitLab to be treated as a non-premium instance (default: false) |
 | `--destination-force-premium` or `-p` | N/A | No | Force the destination GitLab to be treated as a premium instance (default: false) |
 | `--destination-token` | `DESTINATION_GITLAB_TOKEN` | Yes | Access token for the destination GitLab instance |
-| `--destination-big` | `DESTINATION_GITLAB_BIG` | No | Only used when the destination GraphQL API cannot answer (see [how groups and projects are found](#how-groups-and-projects-are-found)): read the mapped groups and projects one by one instead of listing every project of the destination instance (default: false, any non-empty value of the environment variable enables it) |
 | `--mirror-mapping` | `MIRROR_MAPPING` | Yes | Path to a JSON file containing the [mirror mapping]({{< relref "mapping" >}}) |
 | `--retry` or `-r` | N/A | No | Number of retries for failed GitLab API requests (default: 3, `-1` for no limit) |
 | `--api-concurrency` | `GITLAB_SYNC_API_CONCURRENCY` | No | Maximum number of GitLab API requests in flight at once, per instance (default: `16`, `0` or less: unbounded). When the source and destination URLs point to the same instance, both share this one bound. Lower it if the instances answer `429 Too Many Requests` |
@@ -52,10 +50,9 @@ and release tags of the mapped projects that mirror them are read the same way, 
 per request, so a project whose issues and releases are all on the destination already costs
 no request for them.
 
-When the GraphQL API cannot answer (it is turned off, or the GitLab version is too old for a
-query), gitlab-sync logs a warning and lists the groups and projects through the REST API:
-every project and group of the instance, or, with `--source-big` / `--destination-big`, the
-mapped ones one by one.
+Both instances need a GraphQL API that answers these queries, which takes GitLab 17.10 or later.
+When it cannot answer, on either side, gitlab-sync stops with a blocking error before changing
+anything.
 
 On a destination that can hold pull mirrors (a Premium or Ultimate license, or
 `--destination-force-premium`), the pull mirror settings of the projects are not part of the

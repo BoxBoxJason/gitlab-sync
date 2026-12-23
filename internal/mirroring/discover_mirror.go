@@ -108,10 +108,6 @@ func copyPullMirrorDetails(project, details *gitlab.Project) {
 // which only happens when the group is created on the destination. When that
 // fails, the group is created without it.
 func (g *GitlabInstance) groupForCreation(sourceGroup *gitlab.Group) *gitlab.Group {
-	if !g.discovery.withGraphQL {
-		return sourceGroup
-	}
-
 	// Without with_projects=false, GitLab lists the projects of the group along.
 	//nolint:staticcheck // with_projects is deprecated but still served, and saves a listing
 	group, _, err := g.Gitlab.Groups.GetGroup(sourceGroup.ID, &gitlab.GetGroupOptions{WithProjects: new(false)})

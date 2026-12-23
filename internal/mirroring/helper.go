@@ -2,12 +2,10 @@ package mirroring
 
 import (
 	"errors"
-	"net/http"
 	"slices"
 
 	"github.com/boxboxjason/gitlab-sync/internal/mirrorcfg"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 )
 
@@ -63,10 +61,4 @@ func ensureMembership(edit, add func() error) error {
 	}
 
 	return nil
-}
-
-// notCreatedYet tells whether a lookup failed only because the destination does
-// not have what the mirroring is about to create.
-func (g *GitlabInstance) notCreatedYet(response *gitlab.Response) bool {
-	return g.Role == RoleDestination && response != nil && response.StatusCode == http.StatusNotFound
 }

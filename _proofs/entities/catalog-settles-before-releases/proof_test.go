@@ -35,7 +35,6 @@ func TestProofCatalogSettlesBeforeReleases(t *testing.T) {
 		serveReleases(sourceMux, testProject, `[{"tag_name": "v1", "name": "v1"}]`)
 
 		mux, destination := setupEmptyTestServer(t, RoleDestination)
-		destination.discovery.withGraphQL = true
 
 		mux.HandleFunc("PUT /api/v4/projects/2", func(w http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)

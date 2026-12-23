@@ -4,40 +4,6 @@ import (
 	"testing"
 )
 
-func TestMatchPathAgainstFilters(t *testing.T) {
-	t.Parallel()
-
-	allowList := map[string]struct{}{
-		"allowed/path": {},
-	}
-	prefixList := map[string]struct{}{
-		"team":     {},
-		"team/sub": {},
-	}
-
-	tests := []struct {
-		path     string
-		expected string
-		matched  bool
-	}{
-		{"allowed/path", "", true},
-		{"team", "team", true},
-		{"team/app", "team", true},
-		{"team/sub/app", "team/sub", true},
-		{"team-secret", "", false},
-		{"team-secret/app", "", false},
-		{"teams/app", "", false},
-		{"not/matching", "", false},
-	}
-
-	for _, test := range tests {
-		prefix, matched := MatchPathAgainstFilters(test.path, allowList, prefixList)
-		if prefix != test.expected || matched != test.matched {
-			t.Errorf("For path %s: expected (%s, %t), got (%s, %t)", test.path, test.expected, test.matched, prefix, matched)
-		}
-	}
-}
-
 func TestEnvBool(t *testing.T) {
 	const name = "GITLAB_SYNC_TEST_ENV_BOOL"
 

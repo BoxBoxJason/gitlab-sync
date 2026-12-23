@@ -11,8 +11,8 @@ import (
 )
 
 func TestMirrorReleases(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
-	sourceGitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
-	destinationGitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	sourceGitlabInstance := setupTestServer(t, RoleSource)
+	destinationGitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Mirror Releases", func(t *testing.T) {
 		helpers.ResetReported()
 		t.Cleanup(helpers.ResetReported)
@@ -27,7 +27,7 @@ func TestMirrorReleases(t *testing.T) { //nolint:paralleltest // asserts on the 
 func TestFetchProjectReleases(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Fetch Project Releases", func(t *testing.T) {
 		t.Parallel()
 
@@ -44,7 +44,7 @@ func TestFetchProjectReleases(t *testing.T) {
 func TestFetchProjectReleasesTags(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 	t.Run("Fetch Project Releases Tags", func(t *testing.T) {
 		t.Parallel()
 
@@ -61,7 +61,7 @@ func TestFetchProjectReleasesTags(t *testing.T) {
 func TestMirrorRelease(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleSource)
 	t.Run("Mirror Release", func(t *testing.T) {
 		t.Parallel()
 

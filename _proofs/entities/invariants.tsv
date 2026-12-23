@@ -1,6 +1,5 @@
 # id	proof	file	function	statement
 prefetch-shortcut	lean	internal/mirroring/prefetch.go	entitiesInSync	True exactly when the full mirroring would create nothing.
 closed-issues-converge	lean	internal/mirroring/issues.go	issuesToClose	An open copy of a closed issue is closed by the next run, and no copy of an open issue is.
-catalog-converges	lean	internal/mirroring/projects_catalog.go	SyncCICDCatalog	A project ends up in the CI/CD catalog exactly when ci_cd_catalog is on, and is only edited when its state differs or is unknown.
-catalog-converges	lean	internal/mirroring/projects_catalog.go	cicdCatalogState	A catalog state reported as known is the one of the destination.
+catalog-converges	lean	internal/mirroring/projects_catalog.go	SyncCICDCatalog	A project ends up in the CI/CD catalog exactly when ci_cd_catalog is on, and is only edited when its state differs.
 catalog-settles-before-releases	go	internal/mirroring/projects_update.go	UpdateProjectFromSource	The releases are mirrored once the catalog request returned.

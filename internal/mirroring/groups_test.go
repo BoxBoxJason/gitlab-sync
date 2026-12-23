@@ -15,29 +15,16 @@ func TestCreateGroupFromSource(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name         string
-		instanceSize string
-		role         string
+		name string
+		role string
 	}{
 		{
-			name:         "Small Destination Instance",
-			instanceSize: "small",
-			role:         RoleDestination,
+			name: "Destination Instance",
+			role: RoleDestination,
 		},
 		{
-			name:         "Small Source Instance",
-			instanceSize: "small",
-			role:         RoleSource,
-		},
-		{
-			name:         "Big Destination Instance",
-			instanceSize: "big",
-			role:         RoleDestination,
-		},
-		{
-			name:         "Big Source Instance",
-			instanceSize: "big",
-			role:         RoleSource,
+			name: "Source Instance",
+			role: RoleSource,
 		},
 	}
 	for _, tt := range tests {
@@ -45,7 +32,7 @@ func TestCreateGroupFromSource(t *testing.T) {
 			t.Parallel()
 
 			// Setup the test server
-			gitlabInstance := setupTestServer(t, tt.role, tt.instanceSize)
+			gitlabInstance := setupTestServer(t, tt.role)
 			gitlabInstance.AddGroup(testGroup)
 			createdGroup, err := gitlabInstance.CreateGroupFromSource(testGroup2, &mirrorcfg.MirroringOptions{
 				DestinationPath: testGroup2.FullPath,
@@ -62,29 +49,10 @@ func TestCreateGroupFromSource(t *testing.T) {
 
 func TestCreateGroups(t *testing.T) { //nolint:paralleltest // asserts on the process-wide error tally (helpers.ExitCode)
 	tests := []struct {
-		name            string
-		destinationSize string
-		sourceSize      string
+		name string
 	}{
 		{
-			name:            "Small Destination, Small Source",
-			destinationSize: "small",
-			sourceSize:      "small",
-		},
-		{
-			name:            "Small Destination, Big Source",
-			destinationSize: "small",
-			sourceSize:      "big",
-		},
-		{
-			name:            "Big Destination, Small Source",
-			destinationSize: "big",
-			sourceSize:      "small",
-		},
-		{
-			name:            "Big Destination, Big Source",
-			destinationSize: "big",
-			sourceSize:      "big",
+			name: "Destination, Source",
 		},
 	}
 
@@ -105,13 +73,13 @@ func TestCreateGroups(t *testing.T) { //nolint:paralleltest // asserts on the pr
 			t.Cleanup(helpers.ResetReported)
 
 			// Setup the test server
-			sourceGitlabInstance := setupTestServer(t, RoleSource, tt.destinationSize)
+			sourceGitlabInstance := setupTestServer(t, RoleSource)
 			sourceGitlabInstance.AddGroup(testGroup)
 			sourceGitlabInstance.AddGroup(testGroup2)
 			sourceGitlabInstance.AddProject(testProject)
 			sourceGitlabInstance.AddProject(testProject2)
 
-			destinationGitlabInstance := setupTestServer(t, RoleDestination, tt.sourceSize)
+			destinationGitlabInstance := setupTestServer(t, RoleDestination)
 			destinationGitlabInstance.AddGroup(&gitlab.Group{
 				FullPath: "test",
 			})
@@ -128,7 +96,7 @@ func TestCreateGroups(t *testing.T) { //nolint:paralleltest // asserts on the pr
 func TestClaimOwnershipToGroup(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 
 	err := gitlabInstance.ClaimOwnershipToGroup(testGroup)
 	if err != nil {

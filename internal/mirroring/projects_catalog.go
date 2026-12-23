@@ -13,7 +13,7 @@ import (
 )
 
 // SyncCICDCatalog adds the destination project to the CI/CD catalog when ci_cd_catalog is on, and removes it otherwise.
-// It sends no edit when the project is known to be in the requested state already.
+// It sends no edit when the project is in the requested state already.
 // Adding a project requires GitLab 19.3+ on the destination instance. Both directions require the Owner role on the project:
 // without it, a removal is only logged as a warning when ci_cd_catalog is unset, and fails otherwise.
 //
@@ -21,8 +21,7 @@ import (
 func (g *GitlabInstance) SyncCICDCatalog(project *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) error {
 	enabled := copyOptions.InCICDCatalog()
 
-	current := g.cicdCatalogState(project)
-	if current != nil && *current == enabled {
+	if project.CICDCatalogEnabled == enabled {
 		zap.L().Debug("Project CI/CD catalog state is already in sync, skipping", zap.String("project", project.HTTPURLToRepo), zap.Bool("enabled", enabled))
 
 		return nil
@@ -50,12 +49,12 @@ func (g *GitlabInstance) SyncCICDCatalog(project *gitlab.Project, copyOptions *m
 }
 
 // editCICDCatalog adds the project to the CI/CD catalog when ci_cd_catalog is on, and removes it otherwise.
-// A removal goes through the GraphQL API when the instance has it and rejects the project API field.
+// A removal goes through the GraphQL API when the instance rejects the project API field.
 func (g *GitlabInstance) editCICDCatalog(project *gitlab.Project, copyOptions *mirrorcfg.MirroringOptions) error {
 	enabled := copyOptions.InCICDCatalog()
 
 	_, _, err := g.Gitlab.Projects.EditProject(project.ID, &gitlab.EditProjectOptions{CICDCatalogEnabled: &enabled})
-	if !enabled && g.discovery.withGraphQL && gitlab.HasStatusCode(err, http.StatusBadRequest) {
+	if !enabled && gitlab.HasStatusCode(err, http.StatusBadRequest) {
 		return g.destroyCatalogResource(project)
 	}
 
@@ -98,24 +97,4 @@ func (g *GitlabInstance) destroyCatalogResource(project *gitlab.Project) error {
 	}
 
 	return nil
-}
-
-// cicdCatalogState tells whether the project is in the CI/CD catalog, nil when that is unknown.
-// The REST project listings leave the field out, only the GraphQL discovery and getting the project tell it:
-// a project found through the listings is read again, and its state is unknown when that fails.
-//
-//proof:entities/catalog-converges
-func (g *GitlabInstance) cicdCatalogState(project *gitlab.Project) *bool {
-	if project.CICDCatalogEnabled || g.discovery.withGraphQL {
-		return &project.CICDCatalogEnabled
-	}
-
-	current, _, err := g.Gitlab.Projects.GetProject(project.ID, nil)
-	if err != nil {
-		zap.L().Debug("Could not read the CI/CD catalog state of the project", zap.String("project", project.HTTPURLToRepo), zap.Error(err))
-
-		return nil
-	}
-
-	return &current.CICDCatalogEnabled
 }

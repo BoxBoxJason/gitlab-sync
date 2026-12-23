@@ -11,29 +11,16 @@ func TestCreateProjectFromSource(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name         string
-		instanceSize string
-		role         string
+		name string
+		role string
 	}{
 		{
-			name:         "Small Destination Instance",
-			instanceSize: "small",
-			role:         RoleDestination,
+			name: "Destination Instance",
+			role: RoleDestination,
 		},
 		{
-			name:         "Small Source Instance",
-			instanceSize: "small",
-			role:         RoleSource,
-		},
-		{
-			name:         "Big Destination Instance",
-			instanceSize: "big",
-			role:         RoleDestination,
-		},
-		{
-			name:         "Big Source Instance",
-			instanceSize: "big",
-			role:         RoleSource,
+			name: "Source Instance",
+			role: RoleSource,
 		},
 	}
 	for _, tt := range tests {
@@ -41,7 +28,7 @@ func TestCreateProjectFromSource(t *testing.T) {
 			t.Parallel()
 
 			// Setup the test server
-			gitlabInstance := setupTestServer(t, tt.role, tt.instanceSize)
+			gitlabInstance := setupTestServer(t, tt.role)
 			gitlabInstance.AddGroup(testGroup)
 			createdProject, err := gitlabInstance.CreateProjectFromSource(testProject, &mirrorcfg.MirroringOptions{
 				DestinationPath:     testProject.PathWithNamespace,
@@ -67,7 +54,7 @@ func TestCreateProjectFromSource(t *testing.T) {
 func TestCreateProjectFromSourceWithMinimalOptions(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 	gitlabInstance.AddGroup(testGroup)
 
 	createdProject, err := gitlabInstance.CreateProjectFromSource(testProject, &mirrorcfg.MirroringOptions{
@@ -87,8 +74,8 @@ func TestCreateProjectFromSourceWithMinimalOptions(t *testing.T) {
 func TestCopyProjectAvatar(t *testing.T) {
 	t.Parallel()
 
-	sourceGitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
-	destinationGitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	sourceGitlabInstance := setupTestServer(t, RoleSource)
+	destinationGitlabInstance := setupTestServer(t, RoleDestination)
 
 	t.Run("Copy Project Avatar", func(t *testing.T) {
 		t.Parallel()
@@ -121,10 +108,10 @@ func TestCreateProjects(t *testing.T) { //nolint:paralleltest // asserts on the 
 		helpers.ResetReported()
 		t.Cleanup(helpers.ResetReported)
 
-		sourceGitlabInstance := setupTestServer(t, RoleSource, InstanceSizeSmall)
+		sourceGitlabInstance := setupTestServer(t, RoleSource)
 		sourceGitlabInstance.AddGroup(testGroup)
 		sourceGitlabInstance.AddProject(testProject)
-		destinationGitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+		destinationGitlabInstance := setupTestServer(t, RoleDestination)
 		destinationGitlabInstance.AddGroup(testGroup)
 		destinationGitlabInstance.PullMirrorAvailable = true
 		mirrorMapping := &mirrorcfg.MirrorMapping{
@@ -152,7 +139,7 @@ func TestCreateProjects(t *testing.T) { //nolint:paralleltest // asserts on the 
 func TestClaimOwnershipToProject(t *testing.T) {
 	t.Parallel()
 
-	gitlabInstance := setupTestServer(t, RoleDestination, InstanceSizeSmall)
+	gitlabInstance := setupTestServer(t, RoleDestination)
 
 	err := gitlabInstance.ClaimOwnershipToProject(testProject)
 	if err != nil {

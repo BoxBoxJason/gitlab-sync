@@ -21,6 +21,9 @@ func runMirroringPhases(instances mirroringInstances, gitlabMirrorArgs *mirrorcf
 		return
 	}
 
+	stopRestoring := destination.overwriteProtectedBranches(gitlabMirrorArgs)
+	defer stopRestoring()
+
 	telemetry.RunPhase(telemetry.PhaseGroups, func() {
 		var waitGroup sync.WaitGroup
 

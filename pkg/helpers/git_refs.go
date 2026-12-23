@@ -15,24 +15,25 @@ import (
 
 // refSpecs returns the refspecs of a mirroring push of repo to remote: the ones of
 // mirrorPushRefSpecs, or with KeepStaleRefs only the updates (see pushableRefSpecs),
-// in which case the destination is not even listed.
-func (o MirrorPushOptions) refSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]config.RefSpec, error) {
+// in which case the destination is not even listed. The withheld branches are not deleted.
+func (o MirrorPushOptions) refSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, withheld []string) ([]config.RefSpec, error) {
 	if o.KeepStaleRefs {
 		return pushableRefSpecs(repo)
 	}
 
-	return mirrorPushRefSpecs(repo, remote, pushAuth)
+	return mirrorPushRefSpecs(repo, remote, pushAuth, withheld)
 }
 
 // mirrorPushRefSpecs builds the refspecs of a mirroring push: one forced
 // wildcard update per ref namespace held locally (see pushableRefSpecs), followed
-// by one explicit deletion per destination ref that no longer exists at the source.
+// by one explicit deletion per destination ref that no longer exists at the source,
+// except the withheld branches.
 //
 // The deletions are spelled out rather than left to PushOptions.Prune, which
 // go-git derives from the reversed refspec and therefore gets wrong for a
 // forced wildcard (see mirrorFetchRefSpec): it would ask the destination to
 // delete every ref, including the ones the very same push updates.
-func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]config.RefSpec, error) {
+func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod, withheld []string) ([]config.RefSpec, error) {
 	refSpecs, err := pushableRefSpecs(repo)
 	if err != nil {
 		return nil, err
@@ -43,7 +44,16 @@ func mirrorPushRefSpecs(repo *git.Repository, remote *git.Remote, pushAuth trans
 		return nil, err
 	}
 
+	kept := make(map[plumbing.ReferenceName]struct{}, len(withheld))
+	for _, branch := range withheld {
+		kept[plumbing.NewBranchReferenceName(branch)] = struct{}{}
+	}
+
 	for _, name := range staleRefs {
+		if _, keep := kept[name]; keep {
+			continue
+		}
+
 		refSpecs = append(refSpecs, config.RefSpec(":"+name.String()))
 	}
 
@@ -92,7 +102,41 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 }
 
 // staleDestinationRefs lists the destination branches and tags the local copy
-// no longer holds.
+// no longer holds (see staleRefs).
+func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]plumbing.ReferenceName, error) {
+	destinationRefs, err := listDestinationRefs(remote, pushAuth)
+	if err != nil {
+		return nil, err
+	}
+
+	heldRefs, err := localRefNames(repo)
+	if err != nil {
+		return nil, err
+	}
+
+	return staleRefs(destinationRefs, heldRefs), nil
+}
+
+// listDestinationRefs lists the refs of remote, none when it is empty.
+func listDestinationRefs(remote *git.Remote, pushAuth transport.AuthMethod) ([]*plumbing.Reference, error) {
+	destinationRefs, err := remote.List(&git.ListOptions{
+		Auth: pushAuth,
+		// Peeled entries ("refs/tags/v1^{}") are not refs of their own; asking
+		// the server to delete one would fail the push.
+		PeelingOption: git.IgnorePeeled,
+	})
+	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the destination references: %w", err)
+	}
+
+	return destinationRefs, nil
+}
+
+// staleRefs lists the branches and tags among destinationRefs that heldRefs lacks.
 //
 // Only branches and tags are considered: the other namespaces a GitLab remote
 // advertises (refs/merge-requests, refs/pipelines, refs/keep-around, ...) belong
@@ -103,29 +147,10 @@ func pushableRefSpecs(repo *git.Repository) ([]config.RefSpec, error) {
 // branch to one the source still has.
 //
 //proof:git/push-converges
-func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth transport.AuthMethod) ([]plumbing.ReferenceName, error) {
-	destinationRefs, err := remote.List(&git.ListOptions{
-		Auth: pushAuth,
-		// Peeled entries ("refs/tags/v1^{}") are not refs of their own; asking
-		// the server to delete one would fail the push.
-		PeelingOption: git.IgnorePeeled,
-	})
-	if err != nil {
-		if errors.Is(err, transport.ErrEmptyRemoteRepository) {
-			return nil, nil
-		}
-
-		return nil, fmt.Errorf("failed to list the destination references: %w", err)
-	}
-
-	heldRefs, err := localRefNames(repo)
-	if err != nil {
-		return nil, err
-	}
-
+func staleRefs(destinationRefs []*plumbing.Reference, heldRefs map[plumbing.ReferenceName]struct{}) []plumbing.ReferenceName {
 	currentBranch := advertisedHeadBranch(destinationRefs)
 
-	var staleRefs []plumbing.ReferenceName
+	var stale []plumbing.ReferenceName
 
 	for _, ref := range destinationRefs {
 		name := ref.Name()
@@ -144,10 +169,10 @@ func staleDestinationRefs(repo *git.Repository, remote *git.Remote, pushAuth tra
 			continue
 		}
 
-		staleRefs = append(staleRefs, name)
+		stale = append(stale, name)
 	}
 
-	return staleRefs, nil
+	return stale
 }
 
 // localRefNames collects the names of the refs the local copy resolves to an

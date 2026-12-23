@@ -40,6 +40,7 @@ Flags:
       --log-file string                             Path to the log file
       --mirror-mapping string                       Path to the mirror mapping file
   -n, --no-prompt[=true|false]                      Disable prompting for missing values
+      --overwrite-protected-branches[=true|false]   Allow force pushes on the protected destination branches whose history changed at the source, only while pushing, and delete the protected ones the source no longer has (freemium mirroring only)
   -r, --retry int                                   Number of retries for failed requests (default 3)
       --source-big[=true|false]                     Without a GraphQL API on the source, read the mapped groups and projects one by one instead of listing the whole instance
       --source-token string                         Source GitLab Token

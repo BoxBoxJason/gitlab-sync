@@ -9,8 +9,16 @@ import (
 	"image/color"
 	"image/png"
 	"slices"
+	"strings"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+)
+
+const (
+	// commitAttempts is how many times a commit is tried when Gitaly runs out of time.
+	commitAttempts = 3
+	// gitalyDeadline is what GitLab answers when Gitaly ran out of time.
+	gitalyDeadline = "Deadline Exceeded"
 )
 
 // addFile commits a new file to a branch. A new branch starts from the first one
@@ -31,7 +39,7 @@ func (s *steps) addFile(role, name, branch, file, content string) error {
 		options.StartBranch = &known[0]
 	}
 
-	_, _, err := s.w.env.client.Commits.CreateCommit(fullPath, options)
+	err := s.createCommit(fullPath, options)
 	if err != nil {
 		return fmt.Errorf("commit to %s of %s: %w", branch, fullPath, err)
 	}
@@ -41,6 +49,21 @@ func (s *steps) addFile(role, name, branch, file, content string) error {
 	}
 
 	return nil
+}
+
+// createCommit creates a commit, again when Gitaly ran out of time: the first
+// commits after the boot of the instance can stall until its deadline.
+func (s *steps) createCommit(fullPath string, options *gitlab.CreateCommitOptions) error {
+	for attempt := 1; ; attempt++ {
+		_, _, err := s.w.env.client.Commits.CreateCommit(fullPath, options)
+		if err == nil {
+			return nil
+		}
+
+		if attempt == commitAttempts || !strings.Contains(err.Error(), gitalyDeadline) {
+			return fmt.Errorf("create the commit (attempt %d): %w", attempt, err)
+		}
+	}
 }
 
 func (s *steps) commit(role, name, branch string) error {

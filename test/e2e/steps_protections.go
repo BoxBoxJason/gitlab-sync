@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/cucumber/godog"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -32,15 +33,22 @@ func (s *steps) protect(name, rule, pushers string) error {
 		PushAccessLevel:  new(levels[pushers]),
 		MergeAccessLevel: new(gitlab.DeveloperPermissions),
 	})
-	if response != nil && response.StatusCode == http.StatusConflict {
-		return nil
-	}
-
 	if err != nil {
+		if response != nil && alreadyProtected(response.StatusCode, err) {
+			return nil
+		}
+
 		return fmt.Errorf("protect %s of %s: %w", rule, fullPath, err)
 	}
 
 	return nil
+}
+
+// alreadyProtected tells whether GitLab refused a rule because it exists: 409 when
+// it was there before the request, 422 when it was added during the request.
+func alreadyProtected(status int, err error) bool {
+	return status == http.StatusConflict ||
+		(status == http.StatusUnprocessableEntity && strings.Contains(err.Error(), "has already been taken"))
 }
 
 // protections describes every branch protection rule of a destination project, identifiers included.

@@ -27,7 +27,6 @@ func (s *steps) registerAccountSteps(scenario *godog.ScenarioContext) {
 	scenario.Step(`^the destination project "([^"]+)" has the authenticated user as developer$`, s.developerMember)
 	scenario.Step(`^the authenticated user is demoted to developer of the destination project "([^"]+)"$`, s.demoteToDeveloper)
 	scenario.Step(`^the destination accepts repository imports from its local network$`, s.acceptLocalImports)
-	scenario.Step(`^the destination project "([^"]+)" has a protected default branch$`, s.protectedDefaultBranch)
 	scenario.Step(`^the `+role+` cannot be reached$`, s.unreachable)
 	scenario.Step(`^the `+role+` is reached on another host name than its own URLs$`, s.alias)
 	scenario.Step(`^the `+role+` answers (\d+)(?: (\d+) times?)? on `+method+` (\S+)$`, s.fault)
@@ -236,25 +235,6 @@ func (s *steps) demoteToDeveloper(name string) error {
 	}
 
 	return nil
-}
-
-// protectedDefaultBranch waits until GitLab protected the default branch, which
-// it does in the background after the first commit.
-func (s *steps) protectedDefaultBranch(name string) error {
-	fullPath := s.w.fullPath(roleDestination, name)
-
-	return eventually(func() error {
-		branch, _, err := s.w.env.client.Branches.GetBranch(fullPath, defaultBranch)
-		if err != nil {
-			return fmt.Errorf("get the default branch of %s: %w", fullPath, err)
-		}
-
-		if !branch.Protected {
-			return fmt.Errorf("the default branch of %s is not protected", fullPath)
-		}
-
-		return nil
-	})
 }
 
 func (s *steps) unreachable(role string) error {

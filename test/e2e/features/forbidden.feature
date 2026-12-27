@@ -57,11 +57,11 @@ Feature: Being refused access
     And the destination project "mirror/b" has the same refs as the source project "team/b"
     And the destination project "mirror/a" does not have the same refs as the source project "team/a"
 
-  # The default branch of the destination diverged: GitLab protects it against
-  # forced pushes
+  # The default branch of the destination diverged and is protected against forced
+  # pushes
   Scenario: the push is forbidden for one project, the other is mirrored
     Given the destination has the project "mirror/a" with a commit on "main"
-    And the destination project "mirror/a" has a protected default branch
+    And the destination project "mirror/a" protects "main", where maintainers can push
     When I run gitlab-sync
     Then the exit code is not 0
     And the output matches "failed to mirror project repository {source}/team/a"
